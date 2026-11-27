@@ -117,7 +117,7 @@ build/kira-installer.iso: build/live-rootfs.tar.xz $(KIRA_BASE_INITRAMFS) $(KERN
 	cp build/BOOTX64.EFI build/iso-root/EFI/BOOT/BOOTX64.EFI
 	cp grub.cfg build/iso-root/EFI/BOOT/grub.cfg
 	dd if=/dev/zero of=build/efi.img bs=1M count=4
-	mkfs.vfat -F 12 build/efi.img
+	mformat -i build/efi.img -t 4 -h 64 -s 32 ::
 	mmd -i build/efi.img ::/EFI ::/EFI/BOOT
 	mcopy -i build/efi.img build/BOOTX64.EFI ::/EFI/BOOT/BOOTX64.EFI
 	mcopy -i build/efi.img grub.cfg ::/EFI/BOOT/grub.cfg

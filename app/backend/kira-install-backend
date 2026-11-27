@@ -202,6 +202,25 @@ flux_pkg() {
     exit 1
 }
 
+# the package's own post-install tries this once and hides a failure: retry here with the output in the log, a
+# failure does not stop the install (the app can be added later)
+flatpak_app() {
+    app="$1"
+    chroot "$MOUNT_POINT" sh -c 'command -v flatpak >/dev/null 2>&1' || return 0
+    chroot "$MOUNT_POINT" flatpak info "$app" >/dev/null 2>&1 && return 0
+    progress "$(pkg_percent)" "installing the Flatpak app $app"
+    i=0
+    while [ "$i" -lt 3 ]; do
+        chroot "$MOUNT_POINT" flatpak install -y --noninteractive flathub "$app" && return 0
+        i=$((i + 1))
+        echo "flatpak install $app failed ($i/3)"
+        wait_online
+        sleep 3
+    done
+    echo "could not install $app: run 'flatpak install flathub $app' after the first boot"
+    return 0
+}
+
 find_esp() {
     esp_num=$(parted -s "$TARGET_DISK" print | awk '/esp/{print $1}' | head -1)
     if [ -n "$esp_num" ]; then
@@ -381,6 +400,16 @@ wifi_firmware() {
     return 0
 }
 
+# KI_DEVKITS is a list of names ("rust python"); only plain names become kira-devkit-<name>
+devkit_packages() {
+    for k in $KI_DEVKITS; do
+        case "$k" in
+            *[!a-z0-9]*|"") ;;
+            *) echo "kira-devkit-$k" ;;
+        esac
+    done
+}
+
 pci_has() {
     # $1 vendor, $2 class glob
     for d in /sys/bus/pci/devices/*; do
@@ -397,6 +426,8 @@ install_packages() {
     for pkg in $(tier_packages); do flux_pkg "$pkg"; done
     for pkg in $(wifi_firmware); do flux_pkg "$pkg"; done
     pci_has 0x10de "0x03*" && flux_pkg linux-firmware-nvidia
+    for kit in $(devkit_packages); do flux_pkg "$kit"; done
+    flatpak_app com.visualstudio.code
     return 0
 }
 
@@ -490,6 +521,7 @@ do_install() {
     PKG_TOTAL=$((PKG_TOTAL + $(tier_packages | wc -w)))
     PKG_TOTAL=$((PKG_TOTAL + $(wifi_firmware | wc -w)))
     pci_has 0x10de "0x03*" && PKG_TOTAL=$((PKG_TOTAL + 1))
+    PKG_TOTAL=$((PKG_TOTAL + $(devkit_packages | wc -w)))
 
     progress 2 "partitioning $TARGET_DISK"
     if [ "$KI_MODE" = "whole" ]; then write_whole_disk; else write_free_space; fi

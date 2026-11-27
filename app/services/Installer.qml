@@ -14,12 +14,12 @@ Singleton {
     readonly property bool dry: Quickshell.env("KI_DRY") === "1"
 
     // ---- the steps: one tick each on the ruler ----
-    readonly property var steps: ["welcome", "keymap", "network", "disk", "mode", "swap", "hostname", "username", "password", "root", "timezone", "tier", "review", "install", "done"]
+    readonly property var steps: ["welcome", "keymap", "network", "disk", "mode", "swap", "hostname", "username", "password", "root", "timezone", "tier", "devkits", "review", "install", "done"]
     // what each step is called on the spine
     readonly property var names: ({
         welcome: "Welcome", keymap: "Keyboard", network: "Network", disk: "Disk", mode: "How much of it", swap: "Swap",
         hostname: "Computer name", username: "You", password: "Password", root: "Root", timezone: "Time zone",
-        tier: "System", review: "Review", install: "Install", done: "Done"
+        tier: "System", devkits: "Dev kits", review: "Review", install: "Install", done: "Done"
     })
     // set by the live medium's service when the screen was restarted to take a new keyboard layout
     readonly property string startKeymap: Quickshell.env("KI_KEYMAP") ?? ""
@@ -73,6 +73,7 @@ Singleton {
     property bool rootSame: true
     property string rootPass: ""
     property string timezone: "UTC"
+    property var devkits: []                   // kira-devkit-<name> to install: ["rust", "python"]
     property string tier: "desktop-the-line"   // "desktop-the-line" | "desktop-sleex" | "server"
 
     readonly property real minMib: 15360          // same floor as always: a minimal Kira root
@@ -330,6 +331,7 @@ Singleton {
             KI_ROOT_PASS: rootSame ? userPass : rootPass,
             KI_TZ: timezone,
             KI_TIER: tier,
+            KI_DEVKITS: devkits.join(" "),
             KI_KEYMAP: keymap,
             KI_DRY: dry ? "1" : "0"
         };

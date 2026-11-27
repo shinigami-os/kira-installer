@@ -35,7 +35,8 @@ Page {
         ["User", Installer.username],
         ["Root", Installer.rootSame ? "same password" : "its own password"],
         ["Time zone", Installer.timezone],
-        ["System", Installer.tier === "server" ? "Server" : (Installer.tier === "desktop-sleex" ? "Sleex" : "The Line")]
+        ["System", Installer.tier === "server" ? "Server" : (Installer.tier === "desktop-sleex" ? "Sleex" : "The Line")],
+        ["Dev kits", Installer.devkits.length > 0 ? Installer.devkits.join(", ") : "none"]
     ]
 
     Column {

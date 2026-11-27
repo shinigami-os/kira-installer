@@ -20,7 +20,7 @@ Page {
     }
 
     function connect() {
-        if (!chosen)
+        if (!chosen || chosen.active)
             return;
         if (chosen.secured && !chosen.active) {
             asking = true;
@@ -72,7 +72,7 @@ Page {
         ListView {
             id: list
             width: parent.width
-            height: Math.min(contentHeight, parent.parent.height - Theme.u(120))
+            height: Math.min(contentHeight, parent.parent.height - Theme.u(170))
             clip: true
             model: Installer.wifi
             boundsBehavior: Flickable.StopAtBounds

@@ -1,6 +1,12 @@
-KERNEL ?= ../shinigami/arch/x86/boot/bzImage
-KIRA_BASE_INITRAMFS ?= ../kira-base/build/initramfs.cpio.gz
-KIRA_BASE_ROOTFS ?= ../kira-base/build/rootfs.tar.xz
+# The kernel, its initramfs and the base are the published ones, fetched like `flux sys upgrade` does and checked
+# with flux's own key. A local build is used instead with KERNEL=, KIRA_BASE_INITRAMFS= and KIRA_BASE_ROOTFS=
+# (../shinigami/arch/x86/boot/bzImage, ../kira-base/build/initramfs.cpio.gz, ../kira-base/build/rootfs.tar.xz).
+CACHE ?= https://cache.kira-linux.com
+BASE_REPO ?= https://github.com/shinigami-os/kira-base
+FLUX_PUB ?= /etc/flux/flux.pub
+KERNEL ?= build/dl/bzImage
+KIRA_BASE_INITRAMFS ?= build/dl/initramfs.cpio.gz
+KIRA_BASE_ROOTFS ?= build/dl/rootfs.tar.xz
 
 # Mount point of the chroot the live medium is built in.
 ROOT = /tmp/kira-installer-root
@@ -20,7 +26,7 @@ SOURCES = $(shell find app iso -type f)
 # umount -R needs the path itself to be a mountpoint, so unmount each bind mount explicitly
 UNMOUNT_CHROOT = sudo umount $(1)/dev/pts 2>/dev/null; sudo umount $(1)/dev 2>/dev/null; sudo umount $(1)/sys 2>/dev/null; sudo umount $(1)/proc 2>/dev/null; true
 
-.PHONY: all iso clean unmount-stale qemu
+.PHONY: all iso clean unmount-stale qemu fetch
 
 all: iso
 
@@ -36,17 +42,27 @@ clean: unmount-stale
 build/:
 	mkdir -p build
 
-$(KERNEL):
-	@echo "ERROR: Shinigami bzImage not found. Run: make -C ../shinigami"
-	@exit 1
+$(KIRA_BASE_INITRAMFS): $(KERNEL)
 
-$(KIRA_BASE_INITRAMFS):
-	@echo "ERROR: kira-base initramfs not built. Run: make -C ../kira-base"
-	@exit 1
+$(KERNEL): | build/
+	set -e; mkdir -p build/dl; cd build/dl; \
+	ver=$$(curl -fsS $(CACHE)/kira-kernel/latest); \
+	curl -fSL -o kernel.tar.gz $(CACHE)/kira-kernel/$$ver/kira-kernel-$$ver.tar.gz; \
+	curl -fSL -o kernel.tar.gz.minisig $(CACHE)/kira-kernel/$$ver/kira-kernel-$$ver.tar.gz.minisig; \
+	minisign -Vm kernel.tar.gz -p $(FLUX_PUB); \
+	tar -xzf kernel.tar.gz ./boot; \
+	mv boot/vmlinuz-$$ver bzImage; mv boot/initrd.img-$$ver initramfs.cpio.gz; \
+	echo "kernel $$ver"
 
-$(KIRA_BASE_ROOTFS):
-	@echo "ERROR: kira-base rootfs not built. Run: make -C ../kira-base"
-	@exit 1
+$(KIRA_BASE_ROOTFS): | build/
+	set -e; mkdir -p build/dl; cd build/dl; \
+	ver=$$(git ls-remote --tags $(BASE_REPO) | sed 's#.*refs/tags/v##' | grep -v '\^' | sort -V | tail -1); \
+	curl -fSL -o rootfs.tar.xz $(CACHE)/kira-base/$$ver/rootfs.tar.xz; \
+	curl -fSL -o rootfs.tar.xz.minisig $(CACHE)/kira-base/$$ver/rootfs.tar.xz.minisig; \
+	minisign -Vm rootfs.tar.xz -p $(FLUX_PUB); \
+	echo "kira-base $$ver"
+
+fetch: $(KERNEL) $(KIRA_BASE_INITRAMFS) $(KIRA_BASE_ROOTFS)
 
 build/kira-base.tar.xz: $(KIRA_BASE_ROOTFS) | build/
 	cp $(KIRA_BASE_ROOTFS) $@
@@ -101,7 +117,7 @@ build/kira-installer.iso: build/live-rootfs.tar.xz $(KIRA_BASE_INITRAMFS) $(KERN
 	cp build/BOOTX64.EFI build/iso-root/EFI/BOOT/BOOTX64.EFI
 	cp grub.cfg build/iso-root/EFI/BOOT/grub.cfg
 	dd if=/dev/zero of=build/efi.img bs=1M count=4
-	mkfs.fat -F 12 build/efi.img
+	mkfs.vfat -F 12 build/efi.img
 	mmd -i build/efi.img ::/EFI ::/EFI/BOOT
 	mcopy -i build/efi.img build/BOOTX64.EFI ::/EFI/BOOT/BOOTX64.EFI
 	mcopy -i build/efi.img grub.cfg ::/EFI/BOOT/grub.cfg

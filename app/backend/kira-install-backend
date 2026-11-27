@@ -10,6 +10,8 @@
 #   layout DISK        lsblk -P lines for DISK and its partitions
 #   free DISK          "START END" in MiB of the largest free region on DISK, or nothing
 #   keymaps            names of the console keymaps the live image ships
+#   wifi-connect       join KI_SSID with KI_WIFI_PW (environment), the reason on stderr when it fails
+#   keymap-apply NAME  store the layout for the next start of the screen (cage), and load it on the console
 #   install            the real thing; talks back with the protocol below
 #
 # install protocol (one message per line on stdout, anything else is plain log):
@@ -86,6 +88,40 @@ probe_keymaps() {
         [ -f "$f" ] || continue
         basename "$f" .bmap
     done
+}
+
+# connect to the wifi network KI_SSID (KI_WIFI_PW empty for an open one). A failed attempt leaves a saved
+# profile without a usable password behind, and nmcli then reuses it and answers "password not given ...
+# cannot ask without '--ask'" to every later try: the old profile goes first, and a failed one goes too.
+wifi_connect() {
+    i=0
+    while [ "$i" -lt 5 ] && nmcli connection delete id "$KI_SSID" >/dev/null 2>&1; do
+        i=$((i + 1))
+    done
+    if [ -n "$KI_WIFI_PW" ]; then
+        out=$(nmcli --wait 30 device wifi connect "$KI_SSID" password "$KI_WIFI_PW" 2>&1)
+    else
+        out=$(nmcli --wait 30 device wifi connect "$KI_SSID" 2>&1)
+    fi
+    rc=$?
+    [ "$rc" -eq 0 ] && return 0
+    nmcli connection delete id "$KI_SSID" >/dev/null 2>&1
+    case "$out" in
+        *ecrets*|*--ask*) echo "wrong password" ;;
+        *property*invalid*|*psk*) echo "not a valid password (WPA wants 8 to 63 characters)" ;;
+        *) echo "$out" | sed -n 's/^Error: //; /./{p;q}' ;;
+    esac >&2
+    return 1
+}
+
+# the live screen is cage, which reads its layout from XKB_DEFAULT_LAYOUT when it starts: the choice is stored for the
+# runit service (iso/sv/kira-installer/run), which turns it into that variable, and the app restarts so that cage does
+keymap_apply() {
+    [ -f "$KEYMAP_LIB/$1.bmap" ] || return 1
+    loadkmap < "$KEYMAP_LIB/$1.bmap" 2>/dev/null || true
+    dir="${XDG_RUNTIME_DIR:-/run/kira-installer}"
+    mkdir -p "$dir"
+    echo "$1" > "$dir/keymap"
 }
 
 # ---------------------------------------------------------------- install
@@ -489,5 +525,7 @@ case "$1" in
     free)    probe_free "$2" ;;
     keymaps) probe_keymaps ;;
     install) do_install ;;
-    *) echo "usage: $0 check|disks|layout DISK|free DISK|keymaps|install" >&2; exit 2 ;;
+    wifi-connect) wifi_connect ;;
+    keymap-apply) keymap_apply "$2" ;;
+    *) echo "usage: $0 check|disks|layout DISK|free DISK|keymaps|wifi-connect|keymap-apply NAME|install" >&2; exit 2 ;;
 esac

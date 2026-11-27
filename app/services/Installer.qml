@@ -21,7 +21,9 @@ Singleton {
         hostname: "Computer name", username: "You", password: "Password", root: "Root", timezone: "Time zone",
         tier: "System", review: "Review", install: "Install", done: "Done"
     })
-    property int index: 0
+    // set by the live medium's service when the screen was restarted to take a new keyboard layout
+    readonly property string startKeymap: Quickshell.env("KI_KEYMAP") ?? ""
+    property int index: startKeymap !== "" ? steps.indexOf("network") : 0
     readonly property string current: steps[index]
     // From the install on there is no way back: the disk has been written to.
     readonly property bool locked: index >= steps.indexOf("install")
@@ -29,6 +31,11 @@ Singleton {
 
     // Next stops at the review: past it, only holding the button (start) moves on.
     function next() {
+        if (current === "keymap" && keymap !== appliedKeymap && !dry) {
+            keymapApply.command = [backend, "keymap-apply", keymap];
+            keymapApply.running = true;
+            return;
+        }
         if (index < steps.indexOf("review"))
             index++;
     }
@@ -46,7 +53,9 @@ Singleton {
     property bool isRoot: true
 
     // ---- the answers ----
-    property string keymap: "us"
+    property string keymap: startKeymap !== "" ? startKeymap : "us"
+    // the layout the screen (cage) runs with: another one needs the screen restarted, which next() asks for
+    readonly property string appliedKeymap: startKeymap !== "" ? startKeymap : "us"
     property var keymaps: ["us"]
     property bool online: false
     property string disk: ""           // short name: nvme0n1
@@ -119,9 +128,6 @@ Singleton {
 
     function applyKeymap(name) {
         keymap = name;
-        // Only the console understands a bmap; failing here (not on a console, in a test) is fine.
-        keymapApply.command = ["sh", "-c", "loadkmap < /usr/share/kira-keymaps/\"$1\".bmap", "sh", name];
-        keymapApply.running = true;
     }
 
     function checkOnline() {
@@ -157,8 +163,16 @@ Singleton {
         }
     }
 
+    // cage only reads its layout when it starts: once the choice is stored the app leaves, the service starts cage
+    // again with it and the app comes back on the network page
     Process {
         id: keymapApply
+        onExited: code => {
+            if (code === 0)
+                Qt.quit();
+            else if (root.index < root.steps.indexOf("review"))
+                root.index++;
+        }
     }
 
     Process {
@@ -273,7 +287,7 @@ Singleton {
 
     Process {
         id: wifiConnect
-        command: ["sh", "-c", "if [ -n \"$KI_WIFI_PW\" ]; then nmcli device wifi connect \"$KI_SSID\" password \"$KI_WIFI_PW\"; else nmcli device wifi connect \"$KI_SSID\"; fi"]
+        command: [root.backend, "wifi-connect"]
         stderr: StdioCollector {
             onStreamFinished: if (text.trim() !== "")
                 root.wifiMessage = text.trim().split("\n")[0]

@@ -19,5 +19,13 @@ export XDG_RUNTIME_DIR=/run/kira-installer
 mkdir -p "$XDG_RUNTIME_DIR"
 chmod 700 "$XDG_RUNTIME_DIR"
 
+# the layout chosen in the app: cage reads it from XKB_DEFAULT_LAYOUT (fr-azerty is the fr layout), and the app
+# resumes on the page after the keyboard one
+if [ -s "$XDG_RUNTIME_DIR/keymap" ]; then
+    KI_KEYMAP=$(cat "$XDG_RUNTIME_DIR/keymap")
+    export KI_KEYMAP
+    export XKB_DEFAULT_LAYOUT="${KI_KEYMAP%%-*}"
+fi
+
 # one output only: the default stretches a window across every screen
 exec cage -d -m last -- /usr/share/kira-installer/launch.sh

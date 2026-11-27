@@ -6,7 +6,7 @@ import qs.services
 Page {
     id: page
     title: "Which *keyboard* is this?"
-    sub: "It applies right now, and to the installed system."
+    sub: "The screen restarts for a second to take it, and the installed system gets it too."
     hint: "↑↓ move   a letter jumps   → go on   ← back"
 
     readonly property var names: Installer.keymaps

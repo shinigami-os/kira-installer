@@ -174,15 +174,21 @@ wait_online() {
     done
 }
 
+# 28 to 90 % of the bar belongs to the packages, whatever step prints it
+pkg_percent() {
+    echo $((28 + 62 * PKG_DONE / PKG_TOTAL))
+}
+
 # retried several times: one flaky connection blip used to throw away a disk that was already
 # partitioned and a base system that was already copied
 flux_pkg() {
     pkg="$1"
     i=0
+    progress "$(pkg_percent)" "installing $pkg ($((PKG_DONE + 1)) of $PKG_TOTAL)"
     while [ "$i" -lt 6 ]; do
         if chroot "$MOUNT_POINT" flux install -y "$pkg"; then
             PKG_DONE=$((PKG_DONE + 1))
-            progress $((30 + 60 * PKG_DONE / PKG_TOTAL)) "installing $pkg"
+            progress "$(pkg_percent)" "installed $pkg ($PKG_DONE of $PKG_TOTAL)"
             return 0
         fi
         i=$((i + 1))
@@ -514,7 +520,7 @@ do_install() {
         rm -f "$MOUNT_POINT/etc/keymaps"/*.bmap
         cp "$MOUNT_POINT/usr/share/kira-keymaps/$KI_KEYMAP.bmap" "$MOUNT_POINT/etc/keymaps/"
     fi
-    progress 30 "creating the accounts"
+    progress "$(pkg_percent)" "creating the accounts"
     create_accounts
     apply_tier_config
     install_packages

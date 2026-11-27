@@ -369,7 +369,9 @@ Singleton {
         id: installProc
         command: [root.backend, "install"]
         stdout: SplitParser {
-            onRead: line => {
+            onRead: raw => {
+                // flux redraws its bars with \r and colours them: keep the last redraw, as plain text
+                const line = raw.replace(/\u001b\[[0-9;?]*[A-Za-z]/g, "").split("\r").filter(s => s.trim() !== "").pop() ?? "";
                 if (line.startsWith("@progress ")) {
                     const rest = line.substring(10);
                     const sp = rest.indexOf(" ");
@@ -379,7 +381,7 @@ Singleton {
                     root.failure = line.substring(7);
                 } else if (line === "@done") {
                     root.finished = true;
-                } else if (line.trim() !== "") {
+                } else if (line.trim() !== "" && !/^[\s\[\]\u2588\u2591\d%.\/]*$/.test(line)) {
                     root.lastLog = line;
                     const t = root.logTail.slice(-299);
                     t.push(line);

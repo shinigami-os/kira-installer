@@ -381,7 +381,7 @@ Singleton {
                     root.finished = true;
                 } else if (line.trim() !== "") {
                     root.lastLog = line;
-                    const t = root.logTail.slice(-5);
+                    const t = root.logTail.slice(-299);
                     t.push(line);
                     root.logTail = t;
                 }

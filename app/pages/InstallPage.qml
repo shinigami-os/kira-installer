@@ -7,7 +7,7 @@ Page {
     id: page
     title: Installer.failure !== "" ? "That did not *work*." : "Installing *Kira*."
     sub: Installer.failure !== "" ? Installer.failure : "This takes a while. The kettle is a good idea."
-    hint: Installer.failure !== "" ? "r try again   q quit" : "no way back from here"
+    hint: (Installer.failure !== "" ? "r try again   q quit" : "no way back from here") + "   ctrl+alt+f2 console   ctrl+alt+f1 back"
     ready: false
 
     focus: true
@@ -66,14 +66,24 @@ Page {
             font.pixelSize: Theme.u(15)
         }
 
-        Text {
+        // the whole log, as far as the page has room for, following the end
+        ListView {
+            id: log
             width: parent.width
-            text: Installer.logTail.join("\n")
-            elide: Text.ElideRight
-            maximumLineCount: 6
-            color: Theme.muted
-            font.family: Theme.fontMono
-            font.pixelSize: Theme.u(12)
+            height: Math.max(Theme.u(100), parent.parent.height - Theme.u(130))
+            clip: true
+            model: Installer.logTail
+            boundsBehavior: Flickable.StopAtBounds
+            onCountChanged: Qt.callLater(positionViewAtEnd)
+            delegate: Text {
+                required property string modelData
+                width: log.width
+                text: modelData
+                wrapMode: Text.WrapAnywhere
+                color: Theme.muted
+                font.family: Theme.fontMono
+                font.pixelSize: Theme.u(12)
+            }
         }
     }
 }

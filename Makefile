@@ -87,6 +87,7 @@ build/live-rootfs.tar.xz: build/kira-base.tar.xz $(KIRA_BASE_INITRAMFS) $(KERNEL
 	sudo cp -a app/. $(ROOT)/usr/share/kira-installer/
 	sudo chmod +x $(ROOT)/usr/share/kira-installer/launch.sh $(ROOT)/usr/share/kira-installer/backend/kira-install-backend
 	sudo cp -a iso/sv/kira-installer $(ROOT)/etc/sv/kira-installer
+	sudo cp -a iso/sv/kira-console $(ROOT)/etc/sv/kira-console
 	cd $(ROOT)/etc/sv && sudo rm -rf $(REMOVE_SERVICES)
 	sudo mkdir -p $(ROOT)/installer
 	sudo cp build/kira-base.tar.xz $(ROOT)/installer/kira-base.tar.xz

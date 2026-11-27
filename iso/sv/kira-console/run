@@ -1,0 +1,10 @@
+#!/bin/sh
+# A root shell on tty2, for when the installer needs a hand: ctrl+alt+f2 from the installer, ctrl+alt+f1 back.
+exec </dev/tty2 >/dev/tty2 2>&1
+export PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin HOME=/root
+
+echo
+echo "Kira Linux installer console (root). ctrl+alt+f1 goes back to the installer."
+echo "  nmcli, flux, lsblk, parted are here; during an install the new system is mounted on /mnt."
+echo
+exec setsid -c /bin/sh -l

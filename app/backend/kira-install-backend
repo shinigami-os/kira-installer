@@ -165,22 +165,34 @@ part_prefix() {
     esac
 }
 
-# retried a few times: one flaky connection blip used to throw away a disk that was already
+# a wifi that drops for a moment is the usual reason for a failed download: wait for it to come back
+wait_online() {
+    n=0
+    while [ "$n" -lt 20 ] && ! ping -c 1 -W 2 1.1.1.1 >/dev/null 2>&1; do
+        n=$((n + 1))
+        sleep 3
+    done
+}
+
+# retried several times: one flaky connection blip used to throw away a disk that was already
 # partitioned and a base system that was already copied
 flux_pkg() {
     pkg="$1"
     i=0
-    while [ "$i" -lt 3 ]; do
+    while [ "$i" -lt 6 ]; do
         if chroot "$MOUNT_POINT" flux install -y "$pkg"; then
             PKG_DONE=$((PKG_DONE + 1))
             progress $((30 + 60 * PKG_DONE / PKG_TOTAL)) "installing $pkg"
             return 0
         fi
         i=$((i + 1))
-        [ "$i" -lt 3 ] && echo "flux install $pkg failed, retrying ($i/3)"
-        sleep 2
+        if [ "$i" -lt 6 ]; then
+            echo "flux install $pkg failed, retrying ($i/6) once the network answers"
+            wait_online
+            sleep 3
+        fi
     done
-    echo "failed to install $pkg after 3 attempts"
+    echo "failed to install $pkg after 6 attempts"
     exit 1
 }
 

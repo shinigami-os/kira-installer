@@ -28,4 +28,4 @@ if [ -s "$XDG_RUNTIME_DIR/keymap" ]; then
 fi
 
 # one output only: the default stretches a window across every screen
-exec cage -d -m last -- /usr/share/kira-installer/launch.sh
+exec cage -s -d -m last -- /usr/share/kira-installer/launch.sh

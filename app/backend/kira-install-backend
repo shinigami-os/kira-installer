@@ -42,12 +42,13 @@ blkid_uuid() {
     blkid "$1" | sed -n 's/.*UUID="\([^"]*\)".*/\1/p'
 }
 
-# best-effort: the physical disk backing the live medium, so the app can refuse it as a target
+# best-effort: the disk the live medium booted from, so the app can refuse it as a target. The system runs from RAM,
+# so no mount points at it: it is found by the ISO's volume label
 get_live_disk() {
-    src=$(findmnt -no SOURCE /installer 2>/dev/null || findmnt -no SOURCE / 2>/dev/null)
-    [ -z "$src" ] && return 0
-    src=$(readlink -f "$src" 2>/dev/null || echo "$src")
-    lsblk -no PKNAME "$src" 2>/dev/null | head -1
+    dev=$(blkid 2>/dev/null | sed -n '/LABEL="KIRA"/s/^\([^:]*\):.*/\1/p' | head -1)
+    [ -z "$dev" ] && return 0
+    parent=$(lsblk -no PKNAME "$dev" 2>/dev/null | head -1)
+    basename "${parent:-$dev}"
 }
 
 probe_check() {

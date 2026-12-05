@@ -413,12 +413,15 @@ wifi_firmware() {
     return 0
 }
 
-# the GPU's firmware (no desktop starts without it) and a Realtek wired card's
+# the GPU's firmware (no desktop starts without it), a Realtek wired card's, and what laptop audio needs: the DSP
+# firmware and ALSA's profiles for it, and Cirrus speaker amplifiers (found in ACPI, not on the PCI bus)
 device_firmware() {
     pci_has 0x1002 "0x03*" && echo "linux-firmware-amdgpu linux-firmware-radeon"
     pci_has 0x8086 "0x03*" && echo "linux-firmware-i915"
     pci_has 0x10de "0x03*" && echo "linux-firmware-nvidia"
     pci_has 0x10ec "0x0200*" && echo "linux-firmware-rtl_nic"
+    { pci_has 0x8086 "0x040[13]*" || pci_has 0x1022 "0x0480*"; } && echo "sof-firmware alsa-ucm-conf"
+    ls -d /sys/bus/acpi/devices/CSC355* >/dev/null 2>&1 && echo "linux-firmware-cirrus"
     return 0
 }
 

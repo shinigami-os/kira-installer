@@ -12,11 +12,16 @@ KIRA_BASE_ROOTFS ?= build/dl/rootfs.tar.xz
 ROOT = /tmp/kira-installer-root
 
 # What the live medium carries: the installer's tools, the stack the app runs on (cage, Quickshell, Qt's
-# graphics drivers, fonts), networking, and the firmware for the screen and the wifi. icu-data-full comes
+# graphics drivers, fonts), networking, and the firmware for the screen, wifi, bluetooth and wired network of any
+# machine it may boot on (without the GPU's firmware there is no screen at all). icu-data-full comes
 # first on purpose: several Qt packages otherwise claim icu-data-en and conflict with it.
 PACKAGES = icu-data-full kira-installer-tools kira-net kira-seat kira-session-bus kira-branding \
 	kira-quickshell kira-the-line-ui cage xkeyboard-config font-raleway kira-ttf-ibm-plex-mono font-dejavu \
-	mesa mesa-egl mesa-gl mesa-gles mesa-dri-gallium linux-firmware-intel linux-firmware-nvidia
+	mesa mesa-egl mesa-gl mesa-gles mesa-dri-gallium linux-firmware-intel linux-firmware-i915 \
+	linux-firmware-amdgpu linux-firmware-radeon linux-firmware-nvidia linux-firmware-mediatek \
+	linux-firmware-rtlwifi linux-firmware-rtw88 linux-firmware-rtw89 linux-firmware-rtl_bt linux-firmware-rtl_nic \
+	linux-firmware-ath10k linux-firmware-ath11k linux-firmware-ath12k linux-firmware-qca linux-firmware-brcm \
+	linux-firmware-cypress
 
 # Every way into a shell on the medium: the installer must be the only thing it offers.
 REMOVE_SERVICES = getty-tty1 getty-tty2 getty-tty3 getty-tty4 getty-tty5 getty-tty6 console sshd

@@ -400,6 +400,15 @@ wifi_firmware() {
     return 0
 }
 
+# the GPU's firmware (no desktop starts without it) and a Realtek wired card's
+device_firmware() {
+    pci_has 0x1002 "0x03*" && echo "linux-firmware-amdgpu linux-firmware-radeon"
+    pci_has 0x8086 "0x03*" && echo "linux-firmware-i915"
+    pci_has 0x10de "0x03*" && echo "linux-firmware-nvidia"
+    pci_has 0x10ec "0x0200*" && echo "linux-firmware-rtl_nic"
+    return 0
+}
+
 # KI_DEVKITS is a list of names ("rust python"); only plain names become kira-devkit-<name>
 devkit_packages() {
     for k in $KI_DEVKITS; do
@@ -424,8 +433,7 @@ install_packages() {
     # Alpine's sudo ships this rule commented out: without it wheel grants nothing
     sed -i 's/^# %wheel ALL=(ALL:ALL) ALL$/%wheel ALL=(ALL:ALL) ALL/' "$MOUNT_POINT/etc/sudoers"
     for pkg in $(tier_packages); do flux_pkg "$pkg"; done
-    for pkg in $(wifi_firmware); do flux_pkg "$pkg"; done
-    pci_has 0x10de "0x03*" && flux_pkg linux-firmware-nvidia
+    for pkg in $(wifi_firmware) $(device_firmware); do flux_pkg "$pkg"; done
     for kit in $(devkit_packages); do flux_pkg "$kit"; done
     flatpak_app com.visualstudio.code
     return 0
@@ -520,7 +528,7 @@ do_install() {
     PKG_TOTAL=$((3 + $(echo "$PACKAGES" | wc -w)))
     PKG_TOTAL=$((PKG_TOTAL + $(tier_packages | wc -w)))
     PKG_TOTAL=$((PKG_TOTAL + $(wifi_firmware | wc -w)))
-    pci_has 0x10de "0x03*" && PKG_TOTAL=$((PKG_TOTAL + 1))
+    PKG_TOTAL=$((PKG_TOTAL + $(device_firmware | wc -w)))
     PKG_TOTAL=$((PKG_TOTAL + $(devkit_packages | wc -w)))
 
     progress 2 "partitioning $TARGET_DISK"

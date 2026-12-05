@@ -313,14 +313,88 @@ Singleton {
     property string failure: ""
     property real percent: 0
     property string doing: ""
-    property string lastLog: ""
     property var logTail: []
+    // what the current step is busy with (flux installs many packages under one of our steps), and for how long
+    property string detail: ""
+    property string entry: ""        // the package flux is on, "name (3 of 40)"
+    property int stepSeconds: 0
+    property bool inScript: false    // inside an install script flux prints before running it
+
+    // one line of the backend's output
+    function readLine(raw) {
+        // flux redraws its bars with \r and colours them, mke2fs counts with backspaces: keep what a terminal
+        // would show, as plain text
+        let line = raw.replace(/\u001b\[[0-9;?]*[A-Za-z]/g, "").split(/[\r\n]/).filter(s => s.trim() !== "").pop() ?? "";
+        for (let before = ""; before !== line; ) {
+            before = line;
+            line = line.replace(/[^\u0008]\u0008/g, "");
+        }
+        line = line.replace(/\t/g, "    ");
+
+        if (line.startsWith("@progress ")) {
+            const rest = line.substring(10);
+            const sp = rest.indexOf(" ");
+            percent = parseFloat(rest.substring(0, sp));
+            doing = rest.substring(sp + 1);
+            detail = entry = "";
+            stepSeconds = 0;
+            inScript = false;
+            return;
+        }
+        if (line.startsWith("@error ")) {
+            failure = line.substring(7);
+            return;
+        }
+        if (line === "@done") {
+            finished = true;
+            return;
+        }
+        if (line.trim() === "" || /^[\s\[\]\u2588\u2591\d%.\/]*$/.test(line))
+            return;
+
+        // a package's own install scripts, printed whole before they run: one line says it
+        const script = line.match(/^! (\S+) ships scripts that will run as root on install:$/);
+        if (script) {
+            inScript = true;
+            line = "  running " + script[1] + "'s install scripts";
+        } else if (inScript) {
+            if (!/^(\u2713|\u2717|! |@|\s*\* |\s*\(\d+\/\d+\)|\s*\u2193|Installing |Downloading |\d+(\/\d+)? packages)/.test(line))
+                return;
+            inScript = false;
+        }
+
+        let m;
+        if ((m = line.match(/^\s*\((\d+)\/(\d+)\)\s+(\S+)\s*$/)))
+            detail = entry = m[3] + "  (" + m[1] + " of " + m[2] + ")";
+        else if ((m = line.match(/\u2193\s+\S+\s+\((\d+)\/(\d+)\)\s*$/)))
+            detail = "downloading " + m[1] + " of " + m[2];
+        else if ((m = line.match(/(?:Installing|installing dependency:) (\S+) .*building from source/)))
+            detail = entry = "building " + m[1] + " from source";
+        else if ((m = line.match(/^\s*Compiling (\S+) v/)))
+            detail = (entry ? entry + "  \u00b7  " : "") + "compiling " + m[1];
+        else if ((m = line.match(/^\[(\d+)\/(\d+)\] /)))
+            detail = (entry ? entry + "  \u00b7  " : "") + "compiling " + m[1] + " of " + m[2];
+
+        const t = logTail.slice(-299);
+        t.push(line);
+        logTail = t;
+    }
+
+    Timer {
+        running: root.installing
+        repeat: true
+        interval: 1000
+        onTriggered: root.stepSeconds++
+    }
 
     function start() {
         failure = "";
         finished = false;
         percent = 0;
         doing = "starting";
+        detail = entry = "";
+        stepSeconds = 0;
+        inScript = false;
         logTail = [];
         installProc.environment = {
             KI_DISK: disk,
@@ -374,30 +448,7 @@ Singleton {
         id: installProc
         command: [root.backend, "install"]
         stdout: SplitParser {
-            onRead: raw => {
-                // flux redraws its bars with \r and colours them, mke2fs counts with backspaces: keep what a terminal
-                // would show, as plain text
-                let line = raw.replace(/\u001b\[[0-9;?]*[A-Za-z]/g, "").split(/[\r\n]/).filter(s => s.trim() !== "").pop() ?? "";
-                for (let before = ""; before !== line; ) {
-                    before = line;
-                    line = line.replace(/[^\u0008]\u0008/g, "");
-                }
-                if (line.startsWith("@progress ")) {
-                    const rest = line.substring(10);
-                    const sp = rest.indexOf(" ");
-                    root.percent = parseFloat(rest.substring(0, sp));
-                    root.doing = rest.substring(sp + 1);
-                } else if (line.startsWith("@error ")) {
-                    root.failure = line.substring(7);
-                } else if (line === "@done") {
-                    root.finished = true;
-                } else if (line.trim() !== "" && !/^[\s\[\]\u2588\u2591\d%.\/]*$/.test(line)) {
-                    root.lastLog = line;
-                    const t = root.logTail.slice(-299);
-                    t.push(line);
-                    root.logTail = t;
-                }
-            }
+            onRead: raw => root.readLine(raw)
         }
         onExited: code => {
             root.installing = false;

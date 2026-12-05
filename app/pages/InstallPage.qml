@@ -59,18 +59,34 @@ Page {
             }
         }
 
-        Text {
-            text: Installer.doing + "  ·  " + Math.round(Installer.percent) + " %"
-            color: Theme.text
-            font.family: Theme.fontMono
-            font.pixelSize: Theme.u(15)
+        Column {
+            width: parent.width
+            spacing: Theme.u(6)
+            Text {
+                // a long step (a build, a big download) says how long it has been: it is not stuck
+                readonly property int s: Installer.stepSeconds
+                text: Installer.doing + "  ·  " + Math.round(Installer.percent) + " %"
+                    + (s >= 20 && Installer.installing ? "  ·  " + (s >= 60 ? Math.floor(s / 60) + " min " : "") + s % 60 + " s" : "")
+                color: Theme.text
+                font.family: Theme.fontMono
+                font.pixelSize: Theme.u(15)
+            }
+            Text {
+                width: parent.width
+                height: Theme.u(18)
+                elide: Text.ElideRight
+                text: Installer.detail
+                color: Theme.accentSoft
+                font.family: Theme.fontMono
+                font.pixelSize: Theme.u(13)
+            }
         }
 
         // the whole log, as far as the page has room for, following the end
         ListView {
             id: log
             width: parent.width
-            height: Math.max(Theme.u(100), parent.parent.height - Theme.u(130))
+            height: Math.max(Theme.u(100), parent.parent.height - Theme.u(154))
             clip: true
             model: Installer.logTail
             boundsBehavior: Flickable.StopAtBounds

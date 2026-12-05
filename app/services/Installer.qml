@@ -377,7 +377,7 @@ Singleton {
             onRead: raw => {
                 // flux redraws its bars with \r and colours them, mke2fs counts with backspaces: keep what a terminal
                 // would show, as plain text
-                let line = raw.replace(/\u001b\[[0-9;?]*[A-Za-z]/g, "").split("\r").filter(s => s.trim() !== "").pop() ?? "";
+                let line = raw.replace(/\u001b\[[0-9;?]*[A-Za-z]/g, "").split(/[\r\n]/).filter(s => s.trim() !== "").pop() ?? "";
                 for (let before = ""; before !== line; ) {
                     before = line;
                     line = line.replace(/[^\u0008]\u0008/g, "");

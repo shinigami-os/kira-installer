@@ -46,7 +46,7 @@ $(KIRA_BASE_INITRAMFS): $(KERNEL)
 
 $(KERNEL): | build/
 	set -e; mkdir -p build/dl; cd build/dl; \
-	ver=$$(curl -fsS $(CACHE)/kira-kernel/latest); \
+	ver=$$(curl -fsSL $(CACHE)/kira-kernel/latest); \
 	curl -fSL -o kernel.tar.gz $(CACHE)/kira-kernel/$$ver/kira-kernel-$$ver.tar.gz; \
 	curl -fSL -o kernel.tar.gz.minisig $(CACHE)/kira-kernel/$$ver/kira-kernel-$$ver.tar.gz.minisig; \
 	minisign -Vm kernel.tar.gz -p $(FLUX_PUB); \

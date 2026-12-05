@@ -1,7 +1,7 @@
 # The kernel, its initramfs and the base are the published ones, fetched like `flux sys upgrade` does and checked
 # with flux's own key. A local build is used instead with KERNEL=, KIRA_BASE_INITRAMFS= and KIRA_BASE_ROOTFS=
 # (../shinigami/arch/x86/boot/bzImage, ../kira-base/build/initramfs.cpio.gz, ../kira-base/build/rootfs.tar.xz).
-CACHE ?= https://cache.kira-linux.com
+CACHE ?= https://dl.kira-linux.com/cache
 BASE_REPO ?= https://github.com/shinigami-os/kira-base
 FLUX_PUB ?= /etc/flux/flux.pub
 KERNEL ?= build/dl/bzImage

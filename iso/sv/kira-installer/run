@@ -40,5 +40,8 @@ if [ -s "$XDG_RUNTIME_DIR/keymap" ]; then
     export XKB_DEFAULT_LAYOUT="${KI_KEYMAP%%-*}"
 fi
 
+# a GPU without a working driver still gets the screen the firmware set up, drawn by the processor
+export WLR_RENDERER_ALLOW_SOFTWARE=1
+
 # one output only: the default stretches a window across every screen
 exec cage -s -d -m last -- /usr/share/kira-installer/launch.sh

@@ -33,6 +33,7 @@ PACKAGES_SERVER="kira-kokuin-cli"
 PACKAGES_SLEEX="kira-desktop-sleex netsurf git greetd kira-kokuin"
 PACKAGES_THE_LINE="kira-the-line kira-desktop-apps git greetd kira-kokuin"
 MIN_MIB=15360
+LOG="/tmp/kira-install.log"
 
 # ---------------------------------------------------------------- probes
 
@@ -586,6 +587,7 @@ do_install() {
     progress 95 "installing the bootloader"
     install_bootloader
     progress 99 "unmounting"
+    cp "$LOG" "$MOUNT_POINT/var/log/kira-install.log" 2>/dev/null || true
     chroot_unbind
     unmount_all
     progress 100 "done"
@@ -598,7 +600,16 @@ case "$1" in
     layout)  probe_layout "$2" ;;
     free)    probe_free "$2" ;;
     keymaps) probe_keymaps ;;
-    install) do_install ;;
+    install)
+        # everything the app shows is also kept, in full: copied to the installed system's /var/log
+        rm -f /tmp/kira-install.fifo
+        mkfifo /tmp/kira-install.fifo
+        tee "$LOG" < /tmp/kira-install.fifo &
+        do_install > /tmp/kira-install.fifo 2>&1
+        rc=$?
+        wait
+        exit "$rc"
+        ;;
     wifi-connect) wifi_connect ;;
     keymap-apply) keymap_apply "$2" ;;
     *) echo "usage: $0 check|disks|layout DISK|free DISK|keymaps|wifi-connect|keymap-apply NAME|install" >&2; exit 2 ;;

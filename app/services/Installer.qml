@@ -375,8 +375,13 @@ Singleton {
         command: [root.backend, "install"]
         stdout: SplitParser {
             onRead: raw => {
-                // flux redraws its bars with \r and colours them: keep the last redraw, as plain text
-                const line = raw.replace(/\u001b\[[0-9;?]*[A-Za-z]/g, "").split("\r").filter(s => s.trim() !== "").pop() ?? "";
+                // flux redraws its bars with \r and colours them, mke2fs counts with backspaces: keep what a terminal
+                // would show, as plain text
+                let line = raw.replace(/\u001b\[[0-9;?]*[A-Za-z]/g, "").split("\r").filter(s => s.trim() !== "").pop() ?? "";
+                for (let before = ""; before !== line; ) {
+                    before = line;
+                    line = line.replace(/[^\u0008]\u0008/g, "");
+                }
                 if (line.startsWith("@progress ")) {
                     const rest = line.substring(10);
                     const sp = rest.indexOf(" ");

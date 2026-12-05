@@ -202,6 +202,13 @@ flux_pkg() {
     exit 1
 }
 
+# runs a command with the target as the real root, in a mount namespace of its own. Not chroot: Flatpak unpacks
+# apps such as VS Code in a sandbox, which the kernel refuses to a chrooted process
+in_target() {
+    unshare -m sh -c 'mount --make-rprivate / && cd "$1" && shift && pivot_root . mnt && cd / && umount -l /mnt && exec "$@"' \
+        in_target "$MOUNT_POINT" "$@"
+}
+
 # the package's own post-install tries this once and hides a failure: retry here with the output in the log, a
 # failure does not stop the install (the app can be added later)
 flatpak_app() {
@@ -211,7 +218,7 @@ flatpak_app() {
     progress "$(pkg_percent)" "installing the Flatpak app $app"
     i=0
     while [ "$i" -lt 3 ]; do
-        chroot "$MOUNT_POINT" flatpak install -y --noninteractive flathub "$app" && return 0
+        in_target flatpak install -y --noninteractive flathub "$app" && return 0
         i=$((i + 1))
         echo "flatpak install $app failed ($i/3)"
         wait_online
@@ -381,6 +388,12 @@ apply_tier_config() {
     fi
 }
 
+set_keymap() {
+    [ -f "$MOUNT_POINT/usr/share/kira-keymaps/$KI_KEYMAP.bmap" ] || return 0
+    rm -f "$MOUNT_POINT/etc/keymaps"/*.bmap
+    cp "$MOUNT_POINT/usr/share/kira-keymaps/$KI_KEYMAP.bmap" "$MOUNT_POINT/etc/keymaps/"
+}
+
 # what the chosen system adds to the common packages: kokuin, the boot explainer, in its CLI form on a server and with its window on a desktop
 tier_packages() {
     case "$KI_TIER" in
@@ -544,6 +557,8 @@ do_install() {
     copy_kernel
     write_fstab
     echo "$KI_HOSTNAME" > "$MOUNT_POINT/etc/hostname"
+    printf '127.0.0.1   localhost localhost.localdomain %s\n::1         localhost localhost.localdomain\n' "$KI_HOSTNAME" \
+        > "$MOUNT_POINT/etc/hosts"
     chroot_bind
     progress 28 "preparing the package manager"
 
@@ -555,15 +570,12 @@ do_install() {
     # which kira-branding populates: both land before the accounts, the rest of the list after
     flux_pkg shadow
     flux_pkg kira-branding
-    # kira-branding seeded us.bmap as the active layout: swap it for the chosen one
-    if [ "$KI_KEYMAP" != "us" ] && [ -f "$MOUNT_POINT/usr/share/kira-keymaps/$KI_KEYMAP.bmap" ]; then
-        rm -f "$MOUNT_POINT/etc/keymaps"/*.bmap
-        cp "$MOUNT_POINT/usr/share/kira-keymaps/$KI_KEYMAP.bmap" "$MOUNT_POINT/etc/keymaps/"
-    fi
     progress "$(pkg_percent)" "creating the accounts"
     create_accounts
     apply_tier_config
     install_packages
+    # after the packages: kira-branding puts us.bmap there each time it is installed
+    set_keymap
 
     progress 92 "setting the timezone"
     ln -sf "/usr/share/zoneinfo/$KI_TZ" "$MOUNT_POINT/etc/localtime"

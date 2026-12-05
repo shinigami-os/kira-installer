@@ -240,16 +240,19 @@ Singleton {
 
     // ---- wifi ----
     property var wifi: []
-    property bool wifiBusy: false
+    property bool wifiScanning: false
+    property string wifiConnecting: ""      // the SSID being joined
     property string wifiMessage: ""
 
     function scanWifi() {
-        wifiBusy = true;
+        wifiScanning = true;
         wifiProc.running = true;
     }
 
     function connectWifi(ssid, password) {
-        wifiBusy = true;
+        if (wifiConnecting !== "")
+            return;
+        wifiConnecting = ssid;
         wifiMessage = "";
         wifiConnect.environment = {
             KI_SSID: ssid,
@@ -280,10 +283,9 @@ Singleton {
                 }
                 out.sort((a, b) => b.signal - a.signal);
                 root.wifi = out;
-                root.wifiBusy = false;
             }
         }
-        onExited: root.wifiBusy = false
+        onExited: root.wifiScanning = false
     }
 
     Process {
@@ -294,10 +296,11 @@ Singleton {
                 root.wifiMessage = text.trim().split("\n")[0]
         }
         onExited: code => {
-            root.wifiBusy = false;
+            root.wifiConnecting = "";
             if (code === 0) {
                 root.wifiMessage = "";
                 root.checkOnline();
+                root.scanWifi();
             } else if (root.wifiMessage === "") {
                 root.wifiMessage = "not this one";
             }

@@ -6,7 +6,7 @@ import qs.services
 Page {
     id: page
     title: "A *password* for " + Installer.username + "."
-    sub: "Typed as ticks. Nobody is looking, but still."
+    sub: "Typed as dots. Nobody is looking, but still."
     typing: true
     hint: "enter next field   alt+← back   esc leave"
     readonly property bool match: first.text === second.text
@@ -25,11 +25,15 @@ Page {
             placeholder: "password"
             onTextChanged: Installer.userPass = text
             onAccepted: second.forceActive()
+            KeyNavigation.down: second
+            KeyNavigation.tab: second
         }
         Field {
             id: second
             secret: true
             placeholder: "again"
+            KeyNavigation.up: first
+            KeyNavigation.backtab: first
             invalid: second.text !== "" && !page.match
             onAccepted: if (page.ready)
                 Installer.next()

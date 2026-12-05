@@ -63,7 +63,7 @@ Page {
 
         Text {
             visible: Installer.wifi.length === 0
-            text: Installer.wifiBusy ? "Looking for networks…" : "No Wi-Fi network found. A cable works without asking."
+            text: Installer.wifiScanning ? "Looking for networks…" : "No Wi-Fi network found. A cable works without asking."
             color: Theme.read
             font.family: Theme.fontUi
             font.pixelSize: Theme.u(15)
@@ -72,7 +72,7 @@ Page {
         ListView {
             id: list
             width: parent.width
-            height: Math.min(contentHeight, parent.parent.height - Theme.u(170))
+            height: Math.min(contentHeight, parent.parent.height - Theme.u(216))
             clip: true
             model: Installer.wifi
             boundsBehavior: Flickable.StopAtBounds
@@ -82,7 +82,7 @@ Page {
                 required property var modelData
                 required property int index
                 label: modelData.ssid
-                sub: (modelData.active ? "connected  ·  " : "") + (modelData.secured ? "locked  ·  " : "") + modelData.signal + " %"
+                sub: (Installer.wifiConnecting === modelData.ssid ? "connecting…  ·  " : modelData.active ? "connected  ·  " : "") + (modelData.secured ? "locked  ·  " : "") + modelData.signal + " %"
                 subColor: modelData.active ? Theme.ok : Theme.muted
                 selected: index === page.sel
                 onClicked: {
@@ -109,10 +109,18 @@ Page {
             }
         }
 
+        ListRow {
+            label: Installer.wifiScanning ? "Looking for networks…" : "Look again"
+            sub: "r"
+            disabled: Installer.wifiScanning
+            onClicked: Installer.scanWifi()
+        }
+
         Text {
-            text: Installer.wifiBusy ? "…" : Installer.wifiMessage
+            readonly property bool busy: Installer.wifiConnecting !== ""
+            text: busy ? "connecting to " + Installer.wifiConnecting + "…" : Installer.wifiMessage
             visible: text !== ""
-            color: Installer.wifiBusy ? Theme.muted : Theme.error
+            color: busy ? Theme.muted : Theme.error
             font.family: Theme.fontMono
             font.pixelSize: Theme.u(13)
         }

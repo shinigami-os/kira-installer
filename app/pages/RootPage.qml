@@ -45,11 +45,15 @@ Page {
                 placeholder: "root password"
                 onTextChanged: Installer.rootPass = text
                 onAccepted: second.forceActive()
+                KeyNavigation.down: second
+                KeyNavigation.tab: second
             }
             Field {
                 id: second
                 secret: true
                 placeholder: "again"
+                KeyNavigation.up: first
+                KeyNavigation.backtab: first
                 invalid: second.text !== "" && !page.match
                 onAccepted: if (page.ready)
                     Installer.next()

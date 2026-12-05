@@ -15,6 +15,34 @@ import qs.services
 // (there is nothing to leave to on the live medium; with KI_DRY=1 it just closes the window).
 // On a screen with a text field the field owns ← and →: alt+← goes back there.
 ShellRoot {
+    component NavButton: Rectangle {
+        id: button
+        property alias text: label.text
+        signal clicked
+
+        width: label.implicitWidth + Theme.u(32)
+        height: Theme.u(34)
+        color: hover.hovered && enabled ? Theme.row : "transparent"
+        border.width: 1
+        border.color: Theme.border
+        opacity: enabled ? 1 : 0.4
+
+        Text {
+            id: label
+            anchors.centerIn: parent
+            color: Theme.text
+            font.family: Theme.fontMono
+            font.pixelSize: Theme.u(13)
+        }
+        HoverHandler {
+            id: hover
+            cursorShape: button.enabled ? Qt.PointingHandCursor : Qt.ArrowCursor
+        }
+        TapHandler {
+            onTapped: button.clicked()
+        }
+    }
+
     FloatingWindow {
         id: win
         visible: true
@@ -158,10 +186,32 @@ ShellRoot {
             Text {
                 x: panel.x
                 y: panel.y + panel.height + Theme.u(18)
+                width: panel.width - nav.width - Theme.u(20)
+                wrapMode: Text.WordWrap
                 text: stage.page ? stage.page.hint : ""
                 color: Theme.muted
                 font.family: Theme.fontMono
                 font.pixelSize: Theme.u(12)
+            }
+
+            Row {
+                id: nav
+                anchors.right: panel.right
+                y: panel.y + panel.height + Theme.u(10)
+                spacing: Theme.u(10)
+                enabled: !Installer.leaving
+
+                NavButton {
+                    text: "← back"
+                    visible: Installer.index > 0 && !Installer.locked
+                    onClicked: Installer.back()
+                }
+                NavButton {
+                    text: "next →"
+                    visible: Installer.index < Installer.steps.indexOf("review")
+                    enabled: stage.page?.ready ?? false
+                    onClicked: Installer.next()
+                }
             }
 
             LeaveDialog {

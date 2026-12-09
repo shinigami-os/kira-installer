@@ -394,6 +394,8 @@ set_keymap() {
     [ -f "$MOUNT_POINT/usr/share/kira-keymaps/$KI_KEYMAP.bmap" ] || return 0
     rm -f "$MOUNT_POINT/etc/keymaps"/*.bmap
     cp "$MOUNT_POINT/usr/share/kira-keymaps/$KI_KEYMAP.bmap" "$MOUNT_POINT/etc/keymaps/"
+    # the desktop's layout (The Line reads it here); the part after the dash is a variant that is xkb's default
+    echo "KEYMAP=${KI_KEYMAP%%-*}" > "$MOUNT_POINT/etc/vconsole.conf"
 }
 
 # what the chosen system adds to the common packages: kokuin, the boot explainer, in its CLI form on a server and with its window on a desktop

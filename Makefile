@@ -132,6 +132,7 @@ build/kira-installer.iso: build/live-rootfs.tar.xz $(KIRA_BASE_INITRAMFS) $(KERN
 		-R -J \
 		-V "KIRA" \
 		--protective-msdos-label \
+		-partition_offset 16 \
 		-e --interval:appended_partition_2:all:: \
 		-no-emul-boot \
 		-append_partition 2 0xef build/efi.img \

@@ -15,8 +15,10 @@ ROOT = /tmp/kira-installer-root
 # graphics drivers, fonts), networking, and the firmware for the screen, wifi, bluetooth and wired network of any
 # machine it may boot on (without the GPU's firmware there is no screen at all). icu-data-full comes
 # first on purpose: several Qt packages otherwise claim icu-data-en and conflict with it.
+# pixman and vulkan-loader are named only because flux before 26.12-6 removed them as build-only (wlroots needs
+# both, and cage then does not start); drop them once the base ships flux 26.12-6 or later.
 PACKAGES = icu-data-full kira-installer-tools kira-net kira-seat kira-session-bus kira-branding \
-	kira-quickshell kira-the-line-ui cage xkeyboard-config font-raleway kira-ttf-ibm-plex-mono font-dejavu \
+	kira-quickshell kira-the-line-ui cage pixman vulkan-loader xkeyboard-config font-raleway kira-ttf-ibm-plex-mono font-dejavu \
 	mesa mesa-egl mesa-gl mesa-gles mesa-dri-gallium linux-firmware-intel linux-firmware-i915 \
 	linux-firmware-amdgpu linux-firmware-radeon linux-firmware-nvidia linux-firmware-mediatek \
 	linux-firmware-rtlwifi linux-firmware-rtw88 linux-firmware-rtw89 linux-firmware-rtl_bt linux-firmware-rtl_nic \

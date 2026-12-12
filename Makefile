@@ -3,6 +3,8 @@
 # (../shinigami/arch/x86/boot/bzImage, ../kira-base/build/initramfs.cpio.gz, ../kira-base/build/rootfs.tar.xz).
 CACHE ?= https://dl.kira-linux.com/cache
 BASE_REPO ?= https://github.com/shinigami-os/kira-base
+# the kira-base version to take, for example 26.12-1; empty takes the latest tag
+BASE_VERSION ?=
 FLUX_PUB ?= /etc/flux/flux.pub
 KERNEL ?= build/dl/bzImage
 KIRA_BASE_INITRAMFS ?= build/dl/initramfs.cpio.gz
@@ -63,7 +65,8 @@ $(KERNEL): | build/
 
 $(KIRA_BASE_ROOTFS): | build/
 	set -e; mkdir -p build/dl; cd build/dl; \
-	ver=$$(git ls-remote --tags $(BASE_REPO) | sed 's#.*refs/tags/v##' | grep -v '\^' | sort -V | tail -1); \
+	ver="$(BASE_VERSION)"; \
+	[ -n "$$ver" ] || ver=$$(git ls-remote --tags $(BASE_REPO) | sed 's#.*refs/tags/v##' | grep -v '\^' | sort -V | tail -1); \
 	curl -fSL -o rootfs.tar.xz $(CACHE)/kira-base/$$ver/rootfs.tar.xz; \
 	curl -fSL -o rootfs.tar.xz.minisig $(CACHE)/kira-base/$$ver/rootfs.tar.xz.minisig; \
 	minisign -Vm rootfs.tar.xz -p $(FLUX_PUB); \

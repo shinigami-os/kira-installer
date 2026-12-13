@@ -709,6 +709,10 @@ install_packages() {
     for pkg in $(wifi_firmware) $(device_firmware); do flux_pkg "$pkg"; done
     for kit in $(devkit_packages); do flux_pkg "$kit"; done
     flatpak_app com.visualstudio.code
+    # the account was made before the desktop came in: what the desktop put in /etc/skel since (Sleex's config, its
+    # file manager and icon settings) reaches the home now, without replacing anything already there
+    chroot "$MOUNT_POINT" sh -c 'cp -rn /etc/skel/. "/home/$1/" && chown -R "$1:$(id -g "$1")" "/home/$1"' sh "$KI_USERNAME" ||
+        echo "copying /etc/skel into /home/$KI_USERNAME failed"
     # Desktop, Documents, Downloads...: file managers list them, and nothing makes them before the first login
     [ -x "$MOUNT_POINT/usr/bin/xdg-user-dirs-update" ] &&
         chroot "$MOUNT_POINT" su "$KI_USERNAME" -c "LC_ALL=C xdg-user-dirs-update" || true

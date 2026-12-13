@@ -703,6 +703,9 @@ install_packages() {
     for pkg in $(wifi_firmware) $(device_firmware); do flux_pkg "$pkg"; done
     for kit in $(devkit_packages); do flux_pkg "$kit"; done
     flatpak_app com.visualstudio.code
+    # Desktop, Documents, Downloads...: file managers list them, and nothing makes them before the first login
+    [ -x "$MOUNT_POINT/usr/bin/xdg-user-dirs-update" ] &&
+        chroot "$MOUNT_POINT" su "$KI_USERNAME" -c "LC_ALL=C xdg-user-dirs-update" || true
     return 0
 }
 

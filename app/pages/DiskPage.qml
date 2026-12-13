@@ -25,12 +25,22 @@ Page {
     Component.onCompleted: if (Installer.disk === "")
         choose(Installer.disks.findIndex(d => !d.live))
 
+    // the next disk that can take Kira that way: the medium booted from is stepped over, not stopped at
+    function move(d) {
+        for (let i = sel + d; i >= 0 && i < Installer.disks.length; i += d) {
+            if (!Installer.disks[i].live) {
+                choose(i);
+                return;
+            }
+        }
+    }
+
     Keys.onPressed: event => {
         if (event.key === Qt.Key_Down) {
-            choose(Math.min(Installer.disks.length - 1, sel + 1));
+            move(1);
             event.accepted = true;
         } else if (event.key === Qt.Key_Up) {
-            choose(Math.max(0, sel - 1));
+            move(-1);
             event.accepted = true;
         }
     }

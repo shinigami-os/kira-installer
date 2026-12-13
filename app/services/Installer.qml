@@ -289,6 +289,7 @@ Singleton {
     property bool wifiScanning: false
     property string wifiConnecting: ""      // the SSID being joined
     property string wifiMessage: ""
+    signal wifiJoined
 
     function scanWifi() {
         wifiScanning = true;
@@ -347,6 +348,7 @@ Singleton {
                 root.wifiMessage = "";
                 root.checkOnline();
                 root.scanWifi();
+                root.wifiJoined();
             } else if (root.wifiMessage === "") {
                 root.wifiMessage = "not this one";
             }

@@ -40,6 +40,9 @@ if [ -s "$XDG_RUNTIME_DIR/keymap" ]; then
     export XKB_DEFAULT_LAYOUT="${KI_KEYMAP%%-*}"
 fi
 
+# the keypad types digits whatever NumLock says (a password typed there would otherwise be arrows); its Enter is Enter
+export XKB_DEFAULT_OPTIONS=numpad:mac
+
 # a GPU without a working driver still gets the screen the firmware set up, drawn by the processor
 export WLR_RENDERER_ALLOW_SOFTWARE=1
 

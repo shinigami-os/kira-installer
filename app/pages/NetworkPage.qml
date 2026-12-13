@@ -7,22 +7,36 @@ Page {
     id: page
     title: Installer.online ? "You are *online*." : "Get *online*."
     sub: Installer.online ? "The packages will come from the network." : "The packages come from the network. Skip it if you know better."
-    hints: pw.visible ? [["enter", "connect"], ["esc", "back to the list", () => page.closeAsk()]] : [["↑↓", "move"], ["enter", "connect", () => page.connect()], ["r", "look again", () => Installer.scanWifi()], ["→", "go on"], ["←", "back"]]
+    hints: pw.visible ? [["enter", "connect"], ["esc", "back to the list", () => page.closeAsk()]] : [["↑↓", "move"], chosen && chosen.active ? ["enter", "go on"] : ["enter", "connect", () => page.connect()], ["r", "look again", () => Installer.scanWifi()], ["→", "go on"], ["←", "back"]]
     typing: pw.visible
 
-    property int sel: 0
+    // The selection follows a network, not a row: a scan sorts the list again (by signal, the joined one moves), and
+    // an index then pointed at another network, which Enter joined, dropping the one just connected.
+    property string selSsid: ""
+    readonly property int sel: Math.max(0, Installer.wifi.findIndex(w => w.ssid === selSsid))
     readonly property var chosen: Installer.wifi[sel]
     property bool asking: false
+    property string askSsid: ""     // the network the password is for, whatever the list does meanwhile
 
     Component.onCompleted: {
         Installer.checkOnline();
         Installer.scanWifi();
     }
 
+    function select(i) {
+        const w = Installer.wifi[i];
+        if (w)
+            selSsid = w.ssid;
+    }
+
+    // Enter on the network already joined goes on, like →
     function connect() {
-        if (!chosen || chosen.active)
+        if (!chosen)
             return;
-        if (chosen.secured && !chosen.active) {
+        if (chosen.active) {
+            Installer.next();
+        } else if (chosen.secured) {
+            askSsid = chosen.ssid;
             asking = true;
             pwField.text = "";
             pwField.forceActive();
@@ -31,9 +45,25 @@ Page {
         }
     }
 
+    // the keys back to the page: a focus scope would hand them to the hidden field it last held
     function closeAsk() {
         asking = false;
+        pwField.focus = false;
         page.forceActiveFocus();
+    }
+
+    // joined: on to the next step, after a beat to read "connected"
+    Connections {
+        target: Installer
+        function onWifiJoined() {
+            joined.restart();
+        }
+    }
+    Timer {
+        id: joined
+        interval: 700
+        onTriggered: if (Installer.current === "network")
+            Installer.next()
     }
 
     Keys.onPressed: event => {
@@ -45,10 +75,10 @@ Page {
             return;
         }
         if (event.key === Qt.Key_Down) {
-            sel = Math.min(Installer.wifi.length - 1, sel + 1);
+            select(Math.min(Installer.wifi.length - 1, sel + 1));
             event.accepted = true;
         } else if (event.key === Qt.Key_Up) {
-            sel = Math.max(0, sel - 1);
+            select(Math.max(0, sel - 1));
             event.accepted = true;
         } else if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter) {
             if (chosen) {
@@ -90,7 +120,7 @@ Page {
                 subColor: modelData.active ? Theme.ok : Theme.muted
                 selected: index === page.sel
                 onClicked: {
-                    page.sel = index;
+                    page.select(index);
                     page.connect();
                 }
             }
@@ -104,11 +134,10 @@ Page {
             Entry {
                 id: pwField
                 secret: true
-                placeholder: "password for " + (page.chosen ? page.chosen.ssid : "")
+                placeholder: "password for " + page.askSsid
                 onAccepted: {
-                    Installer.connectWifi(page.chosen.ssid, text);
-                    page.asking = false;
-                    page.forceActiveFocus();
+                    Installer.connectWifi(page.askSsid, text);
+                    page.closeAsk();
                 }
             }
         }

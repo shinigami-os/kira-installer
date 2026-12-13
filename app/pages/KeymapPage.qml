@@ -7,7 +7,7 @@ Page {
     id: page
     title: "Which *keyboard* is this?"
     sub: "The screen restarts for a second to take it, and the installed system gets it too."
-    hint: "↑↓ move   a letter jumps   → go on   ← back"
+    hints: [["↑↓", "move"], ["a–z", "jump"], ["→", "go on"], ["←", "back"]]
 
     readonly property var names: Installer.keymaps
     property int sel: Math.max(0, names.indexOf(Installer.keymap))

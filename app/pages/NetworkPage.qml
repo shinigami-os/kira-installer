@@ -7,7 +7,7 @@ Page {
     id: page
     title: Installer.online ? "You are *online*." : "Get *online*."
     sub: Installer.online ? "The packages will come from the network." : "The packages come from the network. Skip it if you know better."
-    hint: pw.visible ? "enter connect   esc back to the list" : "↑↓ move   enter connect   r rescan   → go on   ← back"
+    hints: pw.visible ? [["enter", "connect"], ["esc", "back to the list", () => page.closeAsk()]] : [["↑↓", "move"], ["enter", "connect", () => page.connect()], ["r", "look again", () => Installer.scanWifi()], ["→", "go on"], ["←", "back"]]
     typing: pw.visible
 
     property int sel: 0
@@ -31,11 +31,15 @@ Page {
         }
     }
 
+    function closeAsk() {
+        asking = false;
+        page.forceActiveFocus();
+    }
+
     Keys.onPressed: event => {
         if (asking) {
             if (event.key === Qt.Key_Escape) {
-                asking = false;
-                page.forceActiveFocus();
+                closeAsk();
                 event.accepted = true;
             }
             return;
@@ -62,8 +66,8 @@ Page {
         spacing: Theme.u(12)
 
         Text {
-            visible: Installer.wifi.length === 0
-            text: Installer.wifiScanning ? "Looking for networks…" : "No Wi-Fi network found. A cable works without asking."
+            visible: Installer.wifi.length === 0 && !Installer.wifiScanning
+            text: "No Wi-Fi network found. A cable works without asking."
             color: Theme.read
             font.family: Theme.fontUi
             font.pixelSize: Theme.u(15)
@@ -72,7 +76,7 @@ Page {
         ListView {
             id: list
             width: parent.width
-            height: Math.min(contentHeight, parent.parent.height - Theme.u(216))
+            height: Math.min(contentHeight, page.height - Theme.u(150))
             clip: true
             model: Installer.wifi
             boundsBehavior: Flickable.StopAtBounds
@@ -96,8 +100,8 @@ Page {
             id: pw
             visible: page.asking
             width: parent.width
-            height: Theme.u(52)
-            Field {
+            height: Theme.u(42)
+            Entry {
                 id: pwField
                 secret: true
                 placeholder: "password for " + (page.chosen ? page.chosen.ssid : "")

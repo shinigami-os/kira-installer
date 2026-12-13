@@ -48,10 +48,46 @@ Singleton {
         index = steps.indexOf(id);
     }
 
+    // what a step's answer reads as, short, for the answers beside the steps ("" for a step that asks nothing)
+    function answer(id) {
+        switch (id) {
+        case "keymap":
+            return keymap;
+        case "network":
+            return online ? "online" : "offline";
+        case "disk":
+            return disk !== "" ? "/dev/" + disk : "";
+        case "mode":
+            return mode === "whole" ? "the whole disk" : mode === "free" ? "the free space" : mode === "manual" ? "by hand" : "";
+        case "swap":
+            return swapMib > 0 ? humanMib(swapMib) : "none";
+        case "partitions":
+            return Partitions.summary.length + (Partitions.summary.length === 1 ? " change" : " changes");
+        case "hostname":
+            return hostname;
+        case "username":
+            return username;
+        case "password":
+            return userPass !== "" ? "••••••••" : "";
+        case "root":
+            return rootSame ? "same password" : (rootPass !== "" ? "its own, ••••••••" : "its own");
+        case "timezone":
+            return timezone;
+        case "tier":
+            return tier === "server" ? "Server" : tier === "desktop-sleex" ? "Sleex" : "The Line";
+        case "devkits":
+            return devkits.length > 0 ? devkits.join(", ") : "none";
+        }
+        return "";
+    }
+
     // ---- the machine ----
     property bool checked: false
     property bool uefi: true
     property bool isRoot: true
+    property string cpu: ""
+    property int cores: 0
+    property real memBytes: 0
 
     // ---- the answers ----
     property string keymap: startKeymap !== "" ? startKeymap : "us"
@@ -144,11 +180,18 @@ Singleton {
         stdout: StdioCollector {
             onStreamFinished: {
                 for (const l of text.split("\n")) {
-                    const kv = l.split("=");
-                    if (kv[0] === "uefi")
-                        root.uefi = kv[1] === "1";
-                    else if (kv[0] === "root")
-                        root.isRoot = kv[1] === "1";
+                    const k = l.slice(0, l.indexOf("="));
+                    const v = l.slice(l.indexOf("=") + 1);
+                    if (k === "uefi")
+                        root.uefi = v === "1";
+                    else if (k === "root")
+                        root.isRoot = v === "1";
+                    else if (k === "cpu")
+                        root.cpu = v.replace(/\((R|TM)\)/g, "").replace(/ CPU| Processor|\s+@.*$/g, "").replace(/\s+/g, " ").trim();
+                    else if (k === "cores")
+                        root.cores = parseInt(v) || 0;
+                    else if (k === "mem")
+                        root.memBytes = parseFloat(v) || 0;
                 }
                 root.checked = true;
             }

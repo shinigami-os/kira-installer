@@ -7,7 +7,7 @@ Page {
     id: page
     title: "And for *root*?"
     sub: "The account that can break everything. The same password is fine."
-    hint: Installer.rootSame ? "s same   d different   → go on   ← back" : "enter next field   alt+← back   esc leave"
+    hints: Installer.rootSame ? [["↑↓", "move"], ["→", "go on"], ["←", "back"]] : [["tab", "next field"], ["enter", "go on"], ["alt+←", "back"], ["esc", "leave"]]
     typing: !Installer.rootSame
     readonly property bool match: first.text === second.text
     ready: Installer.rootSame || (first.text !== "" && match)
@@ -38,7 +38,7 @@ Page {
             visible: !Installer.rootSame
             width: parent.width
             spacing: Theme.u(12)
-            Field {
+            Entry {
                 id: first
                 secret: true
                 text: Installer.rootPass
@@ -48,7 +48,7 @@ Page {
                 KeyNavigation.down: second
                 KeyNavigation.tab: second
             }
-            Field {
+            Entry {
                 id: second
                 secret: true
                 placeholder: "again"

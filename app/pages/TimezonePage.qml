@@ -8,7 +8,7 @@ Page {
     title: "Where *are* you?"
     sub: "Type to filter, or write a Region/City of your own."
     typing: true
-    hint: "↑↓ move   enter go on   alt+← back   esc leave"
+    hints: [["↑↓", "move"], ["enter", "go on"], ["alt+←", "back"], ["esc", "leave"]]
     ready: current !== ""
 
     readonly property string q: field.text.trim().toLowerCase()
@@ -35,7 +35,7 @@ Page {
         anchors.fill: parent
         spacing: Theme.u(12)
 
-        Field {
+        Entry {
             id: field
             focus: true
             placeholder: Installer.timezone
@@ -53,7 +53,7 @@ Page {
 
         ListView {
             width: parent.width
-            height: parent.height - Theme.u(64)
+            height: parent.height - Theme.u(54)
             clip: true
             model: page.shown
             currentIndex: page.sel

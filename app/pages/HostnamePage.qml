@@ -8,12 +8,12 @@ Page {
     title: "What is this computer *called*?"
     sub: "Letters, numbers and hyphens. It can change later, in a plain file."
     typing: true
-    hint: "enter go on   alt+← back   esc leave"
+    hints: [["enter", "go on"], ["alt+←", "back"], ["esc", "leave"]]
     readonly property bool valid: /^[a-zA-Z0-9-]+$/.test(field.text)
     ready: valid
     notice: field.text !== "" && !valid ? "letters, numbers and hyphens only." : ""
 
-    Field {
+    Entry {
         id: field
         focus: true
         text: Installer.hostname

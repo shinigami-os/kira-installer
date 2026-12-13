@@ -6,7 +6,7 @@ import qs.services
 Page {
     title: "What kind of *system*?"
     sub: "The others can be added later, with flux."
-    hint: "l the line   s sleex   v server   → go on   ← back"
+    hints: [["↑↓", "move"], ["→", "go on"], ["←", "back"]]
 
     Choice {
         focus: true

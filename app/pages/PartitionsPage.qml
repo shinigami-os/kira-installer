@@ -12,7 +12,8 @@ Page {
     typing: sizeField.activeFocus || mountField.activeFocus
     ready: Partitions.ok
     notice: Partitions.message
-    hint: typing ? "enter apply   esc back to the list" : (row && row.kind === "new" ? "↑↓ move   a letter picks   tab size   → go on   ← back" : "↑↓ move   a letter picks   → go on   ← back")
+    wide: true
+    hints: typing ? [["enter", "apply"], ["esc", "back to the list", () => page.takeKeys()]] : [["↑↓", "move"], ["a–z", "what it becomes"]].concat(row && row.kind === "new" ? [["tab", "size"]] : []).concat([["→", "go on"], ["←", "back"]])
 
     property string selKey: ""
     // where the selection was, for when its row goes away (deleted, merged into free space)

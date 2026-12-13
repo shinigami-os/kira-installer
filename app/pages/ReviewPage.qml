@@ -3,13 +3,15 @@ import TheLine.Ui
 import qs.components
 import qs.services
 
+// The answers are all in the column beside, the receipt, each one a way back to its step. Here only what happens to
+// the disks, what is lost first, and the button that does it.
 Page {
     id: page
     readonly property bool manual: Installer.mode === "manual"
     title: manual ? (Partitions.destructive ? "This will *erase* what is listed." : "This will *add* partitions.") : (Installer.mode === "whole" ? "This will erase */dev/" + Installer.disk + "*." : "This will *add* a partition.")
     sub: manual ? (Partitions.destructive ? "The lines in red lose what is on them. Read them first." : "Nothing already on your disks is erased.") : (Installer.mode === "whole" ? "All of it: every partition on the disk. Read the rest first." : "A partition is added in the free space. The others stay as they are.")
     destructive: manual ? Partitions.destructive : Installer.mode === "whole"
-    hint: manual ? "hold enter to install   ↑↓ scroll   ← back   esc leave" : "hold enter to install   ← back   esc leave"
+    hints: [["hold enter", "install"], ["↑↓", "scroll"], ["←", "back"], ["esc", "leave"]]
     ready: false
 
     focus: true
@@ -29,28 +31,15 @@ Page {
         }
     }
 
-    readonly property var rows: [
-        ["Keyboard", Installer.keymap],
-        ["Network", Installer.online ? "online" : "offline"]
-    ].concat(manual ? [
-        ["Partitioning", "by hand, " + Partitions.summary.length + (Partitions.summary.length === 1 ? " change" : " changes") + " above"]
-    ] : [
-        ["Disk", "/dev/" + Installer.disk + "  " + Installer.diskModel],
-        ["Partitioning", Installer.mode === "whole" ? "erase the whole disk" : "free space, " + Installer.humanMib(Installer.freeMib)],
-        ["Swap", Installer.swapMib > 0 ? Installer.swapMib + " MiB" : "none"]
-    ]).concat([
-        ["Computer name", Installer.hostname],
-        ["User", Installer.username],
-        ["Root", Installer.rootSame ? "same password" : "its own password"],
-        ["Time zone", Installer.timezone],
-        ["System", Installer.tier === "server" ? "Server" : (Installer.tier === "desktop-sleex" ? "Sleex" : "The Line")],
-        ["Dev kits", Installer.devkits.length > 0 ? Installer.devkits.join(", ") : "none"]
-    ])
+    readonly property string diskLine: "/dev/" + Installer.disk + (Installer.diskModel ? ", " + Installer.diskModel : "") + ", " + Installer.human(Installer.diskBytes)
+    readonly property string swapLine: Installer.swapMib > 0 ? Installer.humanMib(Installer.swapMib) + " of swap, " : ""
+    // what a whole-disk install wipes: every partition on it now (the first line is the disk itself)
+    readonly property var lost: Installer.mode === "whole" ? Installer.layout.filter(p => p.name !== Installer.disk) : []
 
     Flickable {
         id: flick
         width: parent.width
-        height: hold.y - Theme.u(8)
+        height: Math.min(content.height, hold.y - Theme.u(24))
         contentHeight: content.height
         clip: true
         boundsBehavior: Flickable.StopAtBounds
@@ -58,29 +47,64 @@ Page {
         Column {
             id: content
             width: parent.width
-            spacing: Theme.u(24)
+            spacing: Theme.u(20)
 
-            // the partition plan in words, what destroys data first
+            Text {
+                visible: !page.manual
+                width: parent.width
+                wrapMode: Text.WordWrap
+                lineHeight: 1.3
+                text: Installer.mode === "whole" ? page.diskLine + ". A fresh GPT table: a 512 MiB boot partition, " + page.swapLine + "then the system on the rest." : page.diskLine + ". A new partition of " + Installer.humanMib(Installer.freeMib) + " in its free space, " + page.swapLine + "the EFI partition already there reused. Nothing else is touched."
+                color: Theme.read
+                font.family: Theme.fontUi
+                font.pixelSize: Theme.u(15)
+            }
+
+            // a whole disk: what is on it now, which goes
+            Column {
+                visible: page.lost.length > 0
+                width: parent.width
+                spacing: Theme.u(4)
+                Text {
+                    bottomPadding: Theme.u(4)
+                    text: "GOES"
+                    color: Theme.error
+                    font.family: Theme.fontUi
+                    font.pixelSize: Theme.u(10)
+                    font.weight: Font.DemiBold
+                    font.letterSpacing: Theme.u(1.6)
+                }
+                Repeater {
+                    model: page.lost
+                    Text {
+                        required property var modelData
+                        text: "✗ " + modelData.name.padEnd(16) + modelData.size.padEnd(9) + (modelData.fs || "") + (modelData.label ? "  " + modelData.label : "")
+                        color: Theme.error
+                        font.family: Theme.fontMono
+                        font.pixelSize: Theme.u(13)
+                    }
+                }
+            }
+
+            // by hand: the partition plan in words, what destroys data first
             Column {
                 visible: page.manual
                 width: parent.width
                 spacing: Theme.u(6)
                 Text {
                     bottomPadding: Theme.u(4)
-                    leftPadding: Theme.u(18)
                     text: "ON THE DISKS"
-                    color: Theme.muted
+                    color: Theme.faint
                     font.family: Theme.fontUi
-                    font.pixelSize: Theme.u(11)
+                    font.pixelSize: Theme.u(10)
                     font.weight: Font.DemiBold
-                    font.letterSpacing: Theme.u(2)
+                    font.letterSpacing: Theme.u(1.6)
                 }
                 Repeater {
                     model: Partitions.summary.filter(s => s.danger).concat(Partitions.summary.filter(s => !s.danger))
                     Text {
                         required property var modelData
                         width: parent.width
-                        leftPadding: Theme.u(18)
                         wrapMode: Text.WordWrap
                         text: (modelData.danger ? "✗ " : "+ ") + modelData.text
                         color: modelData.danger ? Theme.error : Theme.read
@@ -90,49 +114,23 @@ Page {
                 }
             }
 
-            Column {
+            Text {
                 width: parent.width
-                Repeater {
-                    model: page.rows
-                    Item {
-                        required property var modelData
-                        width: parent.width
-                        height: Theme.u(34)
-                        Text {
-                            x: Theme.u(18)
-                            anchors.verticalCenter: parent.verticalCenter
-                            text: modelData[0]
-                            color: Theme.muted
-                            font.family: Theme.fontUi
-                            font.pixelSize: Theme.u(15)
-                        }
-                        Text {
-                            x: Theme.u(200)
-                            anchors.verticalCenter: parent.verticalCenter
-                            width: parent.width - x
-                            text: modelData[1]
-                            elide: Text.ElideRight
-                            color: Theme.text
-                            font.family: Theme.fontMono
-                            font.pixelSize: Theme.u(14)
-                        }
-                        Rectangle {
-                            y: parent.height - 1
-                            width: parent.width
-                            height: 1
-                            color: Theme.border
-                        }
-                    }
-                }
+                wrapMode: Text.WordWrap
+                text: "Everything else you answered is in the column on the right. Click a line there to change it."
+                color: Theme.muted
+                font.family: Theme.fontUi
+                font.pixelSize: Theme.u(14)
             }
-
         }
     }
 
     HoldButton {
         id: hold
-        // right under the rows, as long as they fit; a long list of changes scrolls above it
+        // right under the text, as long as it fits; a long list of changes scrolls above it
         y: Math.min(content.height + Theme.u(32), parent.height - height)
+        width: Math.min(parent.width, Theme.u(460))
+        height: Theme.u(48)
         label: page.manual ? (Partitions.destructive ? "Hold to erase what is listed and install" : "Hold to install") : (Installer.mode === "whole" ? "Hold to erase /dev/" + Installer.disk + " and install" : "Hold to install")
         onConfirmed: Installer.start()
     }

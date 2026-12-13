@@ -69,6 +69,9 @@ get_live_disk() {
 probe_check() {
     if [ -d /sys/firmware/efi ]; then echo "uefi=1"; else echo "uefi=0"; fi
     if [ "$(id -u)" -eq 0 ]; then echo "root=1"; else echo "root=0"; fi
+    echo "cpu=$(sed -n 's/^model name[[:space:]]*: *//p' /proc/cpuinfo | head -1)"
+    echo "cores=$(grep -c '^processor' /proc/cpuinfo)"
+    echo "mem=$(awk '/^MemTotal:/{print $2 * 1024}' /proc/meminfo)"
 }
 
 probe_disks() {

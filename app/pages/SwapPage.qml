@@ -7,7 +7,7 @@ Page {
     id: page
     title: "Some *swap*?"
     sub: "Disk space the system can borrow as memory. Optional."
-    hint: "a letter picks   → go on   ← back"
+    hints: [["↑↓", "move"], ["→", "go on"], ["←", "back"]]
 
     readonly property var sizes: ({ n: 0, "2": 2048, "4": 4096, "8": 8192, "6": 16384 })
     // swap has to leave a root of at least 15 GiB in the space it is carved from

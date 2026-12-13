@@ -7,7 +7,7 @@ Page {
     id: page
     title: "How much *of it*?"
     sub: "/dev/" + Installer.disk + (Installer.diskModel ? ", " + Installer.diskModel : "") + ", " + Installer.human(Installer.diskBytes)
-    hint: "w whole   f free space   m by hand   → go on   ← back"
+    hints: [["↑↓", "move"], ["→", "go on"], ["←", "back"]]
     ready: Installer.mode !== ""
     notice: !Installer.wholeOk && !Installer.freeOk ? "this disk is too small for the first two: Kira needs at least 15 GiB." : ""
 

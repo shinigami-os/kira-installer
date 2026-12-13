@@ -7,7 +7,7 @@ Page {
     id: page
     title: "Any *dev kits*?"
     sub: "Languages and tools, ready to use. Nothing is needed here: more can be added later with flux install kira-devkit-name."
-    hint: "↑ ↓ move   space pick   a all or none   → go on   ← back"
+    hints: [["↑↓", "move"], ["space", "pick", () => page.toggle(page.kits[list.currentIndex].name)], ["a", "all or none", () => Installer.devkits = Installer.devkits.length === page.kits.length ? [] : page.kits.map(k => k.name)], ["→", "go on"], ["←", "back"]]
 
     readonly property var kits: [
         { name: "c", label: "C and C++", sub: "compiler, debugger, build systems, tracing tools" },

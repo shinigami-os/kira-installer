@@ -8,7 +8,7 @@ Page {
     title: "A *password* for " + Installer.username + "."
     sub: "Typed as dots. Nobody is looking, but still."
     typing: true
-    hint: "enter next field   alt+← back   esc leave"
+    hints: [["tab", "next field"], ["enter", "go on"], ["alt+←", "back"], ["esc", "leave"]]
     readonly property bool match: first.text === second.text
     ready: first.text !== "" && match
     notice: second.text !== "" && !match ? "not the same twice." : ""
@@ -17,7 +17,7 @@ Page {
         width: parent.width
         spacing: Theme.u(12)
 
-        Field {
+        Entry {
             id: first
             focus: true
             secret: true
@@ -28,7 +28,7 @@ Page {
             KeyNavigation.down: second
             KeyNavigation.tab: second
         }
-        Field {
+        Entry {
             id: second
             secret: true
             placeholder: "again"

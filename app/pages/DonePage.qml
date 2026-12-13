@@ -6,7 +6,7 @@ import qs.services
 Page {
     title: "*Done*."
     sub: "Kira is installed. Remove the USB stick, then reboot."
-    hint: "r reboot   p power off"
+    hints: [["r", "reboot", () => Installer.reboot()], ["p", "power off", () => Installer.powerOff()]]
     ready: false
 
     Choice {

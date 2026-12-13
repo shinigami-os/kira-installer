@@ -2,14 +2,15 @@ import QtQuick
 import TheLine.Ui
 import qs.services
 
-// A dialog grown from a line: the screen dims, a line draws itself across the middle from both edges, the box opens
-// on it. Closing runs it backwards, content first.
+// A dialog grown from a line: the screen dims, a line draws itself across from both edges (over the installer's own
+// line), the box opens on it. Closing runs it backwards, content first.
 FocusScope {
     id: dlg
 
     property bool open: false
     property string question: "leave the installer?"
     property string yes: "leave"
+    property real lineY: Math.round(height / 2)
     signal confirmed
     signal dismissed
 
@@ -63,14 +64,14 @@ FocusScope {
     // the line, from both edges to the middle
     Rectangle {
         x: 0
-        y: Math.round(dlg.height / 2)
+        y: dlg.lineY
         width: dlg.width / 2 * dlg.line
         height: 1
         color: Theme.borderStrong
     }
     Rectangle {
         x: dlg.width - width
-        y: Math.round(dlg.height / 2)
+        y: dlg.lineY
         width: dlg.width / 2 * dlg.line
         height: 1
         color: Theme.borderStrong
@@ -80,7 +81,7 @@ FocusScope {
         width: Theme.u(500)
         height: Theme.u(140) * dlg.box
         x: (dlg.width - width) / 2
-        y: Math.round(dlg.height / 2) - height / 2
+        y: dlg.lineY - height / 2
         color: Theme.panel
         border.width: 1
         border.color: Theme.border

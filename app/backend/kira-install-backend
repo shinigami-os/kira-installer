@@ -9,6 +9,8 @@
 #   disks              one lsblk -P line per installable disk, LIVE="1" on the medium we booted from
 #   layout DISK        lsblk -P lines for DISK and its partitions
 #   free DISK          "START END" in MiB of the largest free region on DISK, or nothing
+#   parts              for the manual layout: a DISK line per disk, a PART line per partition (START and SECTORS
+#                      in 512-byte units, as in /sys), and a RAM line
 #   keymaps            names of the console keymaps the live image ships
 #   wifi-connect       join KI_SSID with KI_WIFI_PW (environment), the reason on stderr when it fails
 #   keymap-apply NAME  store the layout for the next start of the screen (cage), and load it on the console
@@ -18,6 +20,14 @@
 #   @progress <0-100> <what it is doing now>
 #   @error <message>
 #   @done
+#
+# KI_MODE is whole, free or manual. Manual takes KI_PLAN, one action per line, every partition named by its disk
+# and where it starts, so that a retry after a failure finds the ones the first try already made:
+#   table DISK                          a new, empty GPT table
+#   remove DISK START                   delete the partition starting at START (512-byte sectors), if still there
+#   new DISK START END MOUNT FS         a new partition from START to END MiB, formatted
+#   use DISK START MOUNT FS format|keep an existing partition (keep: its files stay, FS is what is on it)
+# MOUNT is a path or "swap"; FS is ext4, vfat or swap when formatting.
 #
 # KI_DRY=1 walks the same stages without touching anything (used to try the app in a session).
 #
@@ -40,7 +50,11 @@ LOG="/tmp/kira-install.log"
 # the live environment's blkid is BusyBox's applet, which ignores -s/-o: parse its default
 # output by hand, which works on both BusyBox's blkid and util-linux's
 blkid_uuid() {
-    blkid "$1" | sed -n 's/.*UUID="\([^"]*\)".*/\1/p'
+    blkid "$1" | sed -n 's/.* UUID="\([^"]*\)".*/\1/p'
+}
+
+blkid_type() {
+    blkid "$1" | sed -n 's/.* TYPE="\([^"]*\)".*/\1/p'
 }
 
 # best-effort: the disk the live medium booted from, so the app can refuse it as a target. The system runs from RAM,
@@ -83,6 +97,20 @@ probe_free() {
         | tail -1)
     [ -z "$free" ] && return 0
     echo "$free" | awk '{print $1, $2}'
+}
+
+probe_parts() {
+    probe_disks | while read -r line; do
+        name=$(echo "$line" | sed -n 's/.*NAME="\([^"]*\)".*/\1/p')
+        echo "DISK $line PTTYPE=\"$(lsblk -dno PTTYPE "/dev/$name" 2>/dev/null)\" SECTORS=\"$(cat "/sys/block/$name/size")\""
+        for p in "/sys/block/$name/$name"*; do
+            [ -f "$p/partition" ] || continue
+            part=$(basename "$p")
+            echo "PART DISK=\"$name\" NAME=\"$part\" START=\"$(cat "$p/start")\" SECTORS=\"$(cat "$p/size")\"" \
+                "$(lsblk -dnP -o FSTYPE,LABEL,PARTLABEL,PARTTYPE "/dev/$part" 2>/dev/null)"
+        done
+    done
+    echo "RAM MIB=\"$(awk '/^MemTotal:/{print int($2 / 1024)}' /proc/meminfo)\""
 }
 
 probe_keymaps() {
@@ -128,11 +156,16 @@ keymap_apply() {
 
 # ---------------------------------------------------------------- install
 
-MOUNTED=0
-ESP_EXTERNAL=0
 ESP_PART=""
 ROOT_PART=""
 SWAP_PART=""
+# what the system goes on, whatever the mode: "DEV MOUNT FS format|keep" per line (MOUNT "swap" for swap)
+TARGETS=""
+# the disks whose partition tables this run changes
+TOUCHED=""
+# what this run mounted and swapped on, for the unmount
+MOUNTED_DIRS=""
+SWAPS=""
 PKG_DONE=0
 PKG_TOTAL=1
 
@@ -140,23 +173,18 @@ progress() {
     echo "@progress $1 $2"
 }
 
-# best-effort unmount of everything this script might have mounted, run on any failure after
-# the root mount succeeded: a failed install must leave the machine so that trying again from
-# the app works without anybody unmounting things by hand
+# best-effort unmount of everything this script might have mounted, run on any failure: a failed install must leave
+# the machine so that trying again from the app works without anybody unmounting things by hand. Not under set -e:
+# the first umount of something never mounted would end the trap
 cleanup_on_exit() {
     ec=$?
+    set +e
     if [ "$ec" -ne 0 ]; then
         echo "@error install failed (exit $ec), see the log above"
-        if [ "$MOUNTED" -eq 1 ]; then
-            umount "$MOUNT_POINT/sys/firmware/efi/efivars" 2>/dev/null
-            umount "$MOUNT_POINT/sys" 2>/dev/null
-            umount "$MOUNT_POINT/proc" 2>/dev/null
-            umount "$MOUNT_POINT/dev/pts" 2>/dev/null
-            umount "$MOUNT_POINT/dev" 2>/dev/null
-            [ "$ESP_EXTERNAL" = "0" ] && umount "$MOUNT_POINT/boot/efi" 2>/dev/null
-            umount "$MOUNT_POINT" 2>/dev/null
-            [ "$KI_SWAP_MIB" -gt 0 ] && [ -n "$SWAP_PART" ] && swapoff "$SWAP_PART" 2>/dev/null
-        fi
+        for d in sys/firmware/efi/efivars sys proc dev/pts dev; do
+            umount "$MOUNT_POINT/$d" 2>/dev/null
+        done
+        unmount_targets 2>/dev/null
     fi
 }
 
@@ -241,7 +269,6 @@ find_esp() {
         [ "$d" = "$short" ] && continue
         esp_num=$(parted -s "/dev/$d" print 2>/dev/null | awk '/esp/{print $1}' | head -1)
         if [ -n "$esp_num" ]; then
-            ESP_EXTERNAL=1
             ESP_PART="$(part_prefix "/dev/$d")${esp_num}"
             return
         fi
@@ -250,7 +277,17 @@ find_esp() {
     exit 1
 }
 
+add_target() {
+    TARGETS="$TARGETS$1 $2 $3 $4
+"
+    case "$2" in
+        /) ROOT_PART="$1" ;;
+        /boot/efi) ESP_PART="$1" ;;
+    esac
+}
+
 write_free_space() {
+    TOUCHED="$KI_DISK"
     last=$(parted -s "$TARGET_DISK" print | awk '/^ [0-9]/{print $1}' | sort -n | tail -1)
     p=$(part_prefix "$TARGET_DISK")
     if [ "$KI_SWAP_MIB" -gt 0 ]; then
@@ -263,9 +300,13 @@ write_free_space() {
         ROOT_PART="${p}$((last + 1))"
     fi
     find_esp
+    add_target "$ROOT_PART" / ext4 format
+    add_target "$ESP_PART" /boot/efi vfat keep
+    [ -z "$SWAP_PART" ] || add_target "$SWAP_PART" swap swap format
 }
 
 write_whole_disk() {
+    TOUCHED="$KI_DISK"
     p=$(part_prefix "$TARGET_DISK")
     parted -s "$TARGET_DISK" mklabel gpt
     parted -s "$TARGET_DISK" mkpart ESP fat32 1MiB 513MiB
@@ -280,40 +321,242 @@ write_whole_disk() {
         parted -s "$TARGET_DISK" mkpart root ext4 513MiB 100%
         ROOT_PART="${p}2"
     fi
+    add_target "$ROOT_PART" / ext4 format
+    add_target "$ESP_PART" /boot/efi vfat format
+    [ -z "$SWAP_PART" ] || add_target "$SWAP_PART" swap swap format
 }
 
-format_partitions() {
-    # parted returns before the kernel/udev created the new nodes (NVMe especially): without
-    # this wait mkfs races ahead and fails on a partition that is about to exist
-    partprobe "$TARGET_DISK" 2>/dev/null || true
-    udevadm settle 2>/dev/null || true
-    for part in "$ESP_PART" "$ROOT_PART" "$SWAP_PART"; do
-        [ -z "$part" ] && continue
+# ---------------------------------------------------------------- manual layout (KI_PLAN)
+
+plan_fail() {
+    echo "the partition plan is not valid: $*"
+    exit 1
+}
+
+# a whole disk the plan may change: never the medium the installer runs from
+plan_disk() {
+    case "$1" in ""|*[!a-z0-9]*) plan_fail "no disk called '$1'" ;; esac
+    { [ -f "/sys/block/$1/size" ] && [ -b "/dev/$1" ]; } || plan_fail "/dev/$1 is not a disk"
+    [ "$1" != "$LIVE_DISK" ] || plan_fail "/dev/$1 is the medium the installer runs from"
+}
+
+plan_number() {
+    case "$1" in ""|*[!0-9]*) plan_fail "'$1' is not a number" ;; esac
+}
+
+# where a partition may be mounted: not over a directory the base system itself fills
+plan_mount() {
+    case "$1" in
+        swap|/) return 0 ;;
+        */|*//*|*/.*|*[!a-z0-9/_.-]*) plan_fail "'$1' is not a mount point" ;;
+        /*) ;;
+        *) plan_fail "'$1' is not a mount point" ;;
+    esac
+    case "$1" in
+        /bin|/bin/*|/sbin|/sbin/*|/lib|/lib/*|/lib64|/lib64/*|/usr|/usr/*|/etc|/etc/*|/dev|/dev/*|/proc|/proc/*|/sys|/sys/*|/run|/run/*|/mnt|/mnt/*)
+            plan_fail "$1 cannot be a partition of its own" ;;
+    esac
+}
+
+# every line is checked before the first one runs: a bad plan stops before anything is written
+check_plan() {
+    roots=0
+    esps=0
+    while read -r act disk a b c d e; do
+        [ -n "$act" ] || continue
+        plan_disk "$disk"
+        mnt=""
+        words=$(echo "$act $disk $a $b $c $d $e" | wc -w)
+        case "$act:$words" in
+            table:2|remove:3|new:6|use:6) ;;
+            table:*|remove:*|new:*|use:*) plan_fail "a '$act' line with $words words: '$act $disk $a $b $c $d $e'" ;;
+        esac
+        case "$act" in
+            table) ;;
+            remove) plan_number "$a" ;;
+            new)
+                plan_number "$a"
+                plan_number "$b"
+                [ "$b" -gt "$a" ] || plan_fail "a new partition on /dev/$disk ends before it starts"
+                plan_mount "$c"
+                case "$d" in ext4|vfat|swap) ;; *) plan_fail "cannot make a '$d' filesystem" ;; esac
+                mnt=$c
+                ;;
+            use)
+                plan_number "$a"
+                plan_mount "$b"
+                case "$d" in
+                    format) case "$c" in ext4|vfat|swap) ;; *) plan_fail "cannot make a '$c' filesystem" ;; esac ;;
+                    keep) [ "$b" != / ] || plan_fail "/ is always formatted" ;;
+                    *) plan_fail "'$d' is neither format nor keep" ;;
+                esac
+                mnt=$b
+                ;;
+            *) plan_fail "unknown action '$act'" ;;
+        esac
+        case "$mnt" in
+            /) roots=$((roots + 1)) ;;
+            /boot/efi) esps=$((esps + 1)) ;;
+        esac
+    done <<EOF
+$KI_PLAN
+EOF
+    [ "$roots" -eq 1 ] || plan_fail "it needs exactly one / partition"
+    [ "$esps" -eq 1 ] || plan_fail "it needs exactly one EFI system partition"
+}
+
+# the partition of DISK that starts at sector START (512-byte units, as /sys counts), or nothing
+part_at() {
+    for p in "/sys/block/$1/$1"*; do
+        [ -f "$p/partition" ] && [ "$(cat "$p/start")" = "$2" ] && basename "$p" && return 0
+    done
+    return 0
+}
+
+part_number() {
+    cat "/sys/block/$1/$2/partition"
+}
+
+# a name in the GPT table, so that any tool says what each partition is: kira-root, kira-home, EFI, swap
+part_label() {
+    case "$1" in
+        /) echo kira-root ;;
+        /boot/efi) echo EFI ;;
+        swap) echo swap ;;
+        *) echo "kira-$(echo "${1#/}" | tr / -)" ;;
+    esac
+}
+
+plan_remove() {
+    part=$(part_at "$1" "$2")
+    if [ -z "$part" ]; then
+        echo "nothing starts at sector $2 of /dev/$1 any more: nothing to delete"
+        return 0
+    fi
+    echo "deleting /dev/$part"
+    parted -s "/dev/$1" rm "$(part_number "$1" "$part")" < /dev/null
+}
+
+plan_new() {
+    disk=$1
+    first=$(($2 * 2048))
+    part=$(part_at "$disk" "$first")
+    # a retry after a failure finds the partition the first try made
+    if [ -z "$part" ]; then
+        case "$5" in vfat) type=fat32 ;; swap) type=linux-swap ;; *) type=$5 ;; esac
+        echo "new partition on /dev/$disk from $2 to $3 MiB, for $4"
+        parted -s "/dev/$disk" mkpart "$(part_label "$4")" "$type" "${2}MiB" "${3}MiB" < /dev/null
         i=0
-        while [ ! -b "$part" ] && [ "$i" -lt 15 ]; do
-            sleep 1
+        while [ -z "$part" ] && [ "$i" -lt 15 ]; do
+            part=$(part_at "$disk" "$first")
+            [ -n "$part" ] || sleep 1
             i=$((i + 1))
         done
-        if [ ! -b "$part" ]; then
-            echo "$part never appeared after partitioning"
-            exit 1
-        fi
-    done
-    [ "$KI_MODE" = "whole" ] && mkfs.fat -F 32 "$ESP_PART"
-    mkfs.ext4 -F "$ROOT_PART"
-    [ "$KI_SWAP_MIB" -gt 0 ] && mkswap "$SWAP_PART"
-    return 0
+        [ -n "$part" ] || { echo "the new partition at $2 MiB of /dev/$disk never appeared"; exit 1; }
+    fi
+    [ "$4" != /boot/efi ] || parted -s "/dev/$disk" set "$(part_number "$disk" "$part")" esp on < /dev/null
+    add_target "/dev/$part" "$4" "$5" format
 }
 
-mount_partitions() {
-    mkdir -p "$MOUNT_POINT"
-    mount "$ROOT_PART" "$MOUNT_POINT"
-    # as soon as root is mounted: a failure on the next lines still needs the trap to undo it
-    MOUNTED=1
-    mkdir -p "$MOUNT_POINT/boot/efi"
-    mount "$ESP_PART" "$MOUNT_POINT/boot/efi"
-    [ "$KI_SWAP_MIB" -gt 0 ] && swapon "$SWAP_PART"
-    return 0
+plan_use() {
+    part=$(part_at "$1" "$2")
+    [ -n "$part" ] || { echo "no partition starts at sector $2 of /dev/$1"; exit 1; }
+    fs=$4
+    if [ "$5" = keep ]; then
+        fs=$(blkid_type "/dev/$part")
+        case "$fs" in
+            ext2|ext3|ext4|vfat) ;;
+            *) echo "/dev/$part holds '$fs', which cannot be kept as it is"; exit 1 ;;
+        esac
+    fi
+    # an EFI partition reused from another system may miss the flag, and UEFI firmware looks for it
+    [ "$3" != /boot/efi ] || parted -s "/dev/$1" set "$(part_number "$1" "$part")" esp on < /dev/null
+    add_target "/dev/$part" "$3" "$fs" "$5"
+}
+
+# one kind of action at a time: the new tables, then the deletions (so that their space is free), then the new
+# partitions, then the existing ones the system uses
+write_manual() {
+    LIVE_DISK=$(get_live_disk)
+    check_plan
+    for pass in table remove new use; do
+        while read -r act disk a b c d e; do
+            [ "$act" = "$pass" ] || continue
+            case " $TOUCHED " in *" $disk "*) ;; *) TOUCHED="$TOUCHED $disk" ;; esac
+            case "$act" in
+                table)
+                    echo "new partition table on /dev/$disk"
+                    parted -s "/dev/$disk" mklabel gpt < /dev/null
+                    ;;
+                remove) plan_remove "$disk" "$a" ;;
+                new) plan_new "$disk" "$a" "$b" "$c" "$d" ;;
+                use) plan_use "$disk" "$a" "$b" "$c" "$d" ;;
+            esac
+        done <<EOF
+$KI_PLAN
+EOF
+    done
+}
+
+# ---------------------------------------------------------------- the targets, whatever the mode
+
+wait_node() {
+    i=0
+    while [ ! -b "$1" ] && [ "$i" -lt 15 ]; do
+        sleep 1
+        i=$((i + 1))
+    done
+    [ -b "$1" ] || { echo "$1 never appeared after partitioning"; exit 1; }
+}
+
+format_targets() {
+    # parted returns before the kernel/udev created the new nodes (NVMe especially): without
+    # this wait mkfs races ahead and fails on a partition that is about to exist
+    for d in $TOUCHED; do partprobe "/dev/$d" 2>/dev/null || true; done
+    udevadm settle 2>/dev/null || true
+    while read -r dev mnt fs act; do
+        [ -n "$dev" ] || continue
+        wait_node "$dev"
+        [ "$act" = format ] || continue
+        echo "formatting $dev ($fs) for $mnt"
+        case "$fs" in
+            ext4) mkfs.ext4 -F "$dev" < /dev/null ;;
+            vfat) mkfs.fat -F 32 "$dev" < /dev/null ;;
+            swap) mkswap "$dev" < /dev/null ;;
+        esac
+    done <<EOF
+$TARGETS
+EOF
+}
+
+# a parent before what is mounted inside it: / first, /boot before /boot/efi
+mount_targets() {
+    sorted=$(echo "$TARGETS" | awk 'NF && $2 != "swap" { print ($2 == "/" ? 0 : split($2, a, "/")), $1, $2 }' | sort -n)
+    while read -r depth dev mnt; do
+        [ -n "$dev" ] || continue
+        dir="$MOUNT_POINT${mnt%/}"
+        mkdir -p "$dir"
+        mount "$dev" "$dir"
+        MOUNTED_DIRS="$MOUNTED_DIRS $dir"
+    done <<EOF
+$sorted
+EOF
+    for dev in $(echo "$TARGETS" | awk '$2 == "swap" { print $1 }'); do
+        swapon "$dev"
+        SWAPS="$SWAPS $dev"
+    done
+}
+
+# in reverse order a path comes before every path it is a prefix of: what is mounted inside goes first
+unmount_targets() {
+    for dir in $(printf '%s\n' $MOUNTED_DIRS | sort -r); do
+        umount "$dir"
+    done
+    for dev in $SWAPS; do
+        swapoff "$dev"
+    done
+    MOUNTED_DIRS=""
+    SWAPS=""
 }
 
 copy_base() {
@@ -349,14 +592,18 @@ copy_kernel() {
 }
 
 write_fstab() {
-    cat > "$MOUNT_POINT/etc/fstab" << EOF
-# Kira Linux fstab
-UUID=$(blkid_uuid "$ROOT_PART")  /           ext4    defaults    0 1
-UUID=$(blkid_uuid "$ESP_PART")   /boot/efi   vfat    defaults    0 2
+    echo "# Kira Linux fstab" > "$MOUNT_POINT/etc/fstab"
+    while read -r dev mnt fs act; do
+        [ -n "$dev" ] || continue
+        if [ "$mnt" = swap ]; then
+            echo "UUID=$(blkid_uuid "$dev")  none  swap  sw  0 0"
+        else
+            [ "$mnt" = / ] && pass=1 || pass=2
+            echo "UUID=$(blkid_uuid "$dev")  $mnt  $fs  defaults  0 $pass"
+        fi
+    done >> "$MOUNT_POINT/etc/fstab" <<EOF
+$TARGETS
 EOF
-    if [ "$KI_SWAP_MIB" -gt 0 ]; then
-        echo "UUID=$(blkid_uuid "$SWAP_PART")  none  swap  sw  0 0" >> "$MOUNT_POINT/etc/fstab"
-    fi
 }
 
 chroot_bind() {
@@ -487,30 +734,20 @@ EOF
 }
 
 install_bootloader() {
-    # an ESP on another disk is not mounted by mount_partitions' siblings: mount it here
-    [ "$ESP_EXTERNAL" = "1" ] && mount "$ESP_PART" "$MOUNT_POINT/boot/efi"
     chroot "$MOUNT_POINT" grub-install --target=x86_64-efi --efi-directory=/boot/efi --bootloader-id="$KI_HOSTNAME"
     fix_grub_branding
     chroot "$MOUNT_POINT" grub-mkconfig -o /boot/grub/grub.cfg
     fix_grub_root_uuid
-    [ "$ESP_EXTERNAL" = "1" ] && umount "$MOUNT_POINT/boot/efi"
-    return 0
-}
-
-unmount_all() {
-    if [ "$ESP_EXTERNAL" = "0" ] || mountpoint -q "$MOUNT_POINT/boot/efi"; then
-        umount "$MOUNT_POINT/boot/efi"
-    fi
-    umount "$MOUNT_POINT"
-    [ "$KI_SWAP_MIB" -gt 0 ] && swapoff "$SWAP_PART"
-    # nothing left for the trap to undo
-    MOUNTED=0
     return 0
 }
 
 dry_install() {
+    if [ "$KI_MODE" = manual ]; then
+        echo "(dry run) the partition plan:"
+        echo "$KI_PLAN"
+    fi
     for step in \
-        "4 partitioning /dev/$KI_DISK" \
+        "4 partitioning" \
         "10 formatting" \
         "14 mounting" \
         "30 copying the system" \
@@ -542,8 +779,10 @@ do_install() {
 
     [ "$(id -u)" -eq 0 ] || { echo "@error not running as root"; exit 1; }
     [ -d /sys/firmware/efi ] || { echo "@error not booted in uefi mode"; exit 1; }
-    TARGET_DISK="/dev/$KI_DISK"
-    [ -b "$TARGET_DISK" ] || { echo "@error $TARGET_DISK is not a block device"; exit 1; }
+    if [ "$KI_MODE" != manual ]; then
+        TARGET_DISK="/dev/$KI_DISK"
+        [ -b "$TARGET_DISK" ] || { echo "@error $TARGET_DISK is not a block device"; exit 1; }
+    fi
 
     PKG_TOTAL=$((3 + $(echo "$PACKAGES" | wc -w)))
     PKG_TOTAL=$((PKG_TOTAL + $(tier_packages | wc -w)))
@@ -551,12 +790,17 @@ do_install() {
     PKG_TOTAL=$((PKG_TOTAL + $(device_firmware | wc -w)))
     PKG_TOTAL=$((PKG_TOTAL + $(devkit_packages | wc -w)))
 
-    progress 2 "partitioning $TARGET_DISK"
-    if [ "$KI_MODE" = "whole" ]; then write_whole_disk; else write_free_space; fi
+    progress 2 "partitioning"
+    case "$KI_MODE" in
+        whole) write_whole_disk ;;
+        free) write_free_space ;;
+        manual) write_manual ;;
+        *) echo "@error unknown partitioning mode '$KI_MODE'"; exit 1 ;;
+    esac
     progress 6 "formatting"
-    format_partitions
+    format_targets
     progress 9 "mounting"
-    mount_partitions
+    mount_targets
 
     progress 12 "copying the system"
     copy_base
@@ -591,7 +835,7 @@ do_install() {
     progress 99 "unmounting"
     cp "$LOG" "$MOUNT_POINT/var/log/kira-install.log" 2>/dev/null || true
     chroot_unbind
-    unmount_all
+    unmount_targets
     progress 100 "done"
     echo "@done"
 }
@@ -601,6 +845,7 @@ case "$1" in
     disks)   probe_disks ;;
     layout)  probe_layout "$2" ;;
     free)    probe_free "$2" ;;
+    parts)   probe_parts ;;
     keymaps) probe_keymaps ;;
     install)
         # everything the app shows is also kept, in full: copied to the installed system's /var/log
@@ -614,5 +859,5 @@ case "$1" in
         ;;
     wifi-connect) wifi_connect ;;
     keymap-apply) keymap_apply "$2" ;;
-    *) echo "usage: $0 check|disks|layout DISK|free DISK|keymaps|wifi-connect|keymap-apply NAME|install" >&2; exit 2 ;;
+    *) echo "usage: $0 check|disks|layout DISK|free DISK|parts|keymaps|wifi-connect|keymap-apply NAME|install" >&2; exit 2 ;;
 esac

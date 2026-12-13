@@ -14,10 +14,11 @@ Singleton {
     readonly property bool dry: Quickshell.env("KI_DRY") === "1"
 
     // ---- the steps: one tick each on the ruler ----
-    readonly property var steps: ["welcome", "keymap", "network", "disk", "mode", "swap", "hostname", "username", "password", "root", "timezone", "tier", "devkits", "review", "install", "done"]
+    // laying out the partitions by hand replaces the swap question: swap is one of the partitions then
+    readonly property var steps: ["welcome", "keymap", "network", "disk", "mode", mode === "manual" ? "partitions" : "swap", "hostname", "username", "password", "root", "timezone", "tier", "devkits", "review", "install", "done"]
     // what each step is called on the spine
     readonly property var names: ({
-        welcome: "Welcome", keymap: "Keyboard", network: "Network", disk: "Disk", mode: "How much of it", swap: "Swap",
+        welcome: "Welcome", keymap: "Keyboard", network: "Network", disk: "Disk", mode: "How much of it", swap: "Swap", partitions: "Partitions",
         hostname: "Computer name", username: "You", password: "Password", root: "Root", timezone: "Time zone",
         tier: "System", devkits: "Dev kits", review: "Review", install: "Install", done: "Done"
     })
@@ -65,7 +66,7 @@ Singleton {
     property var layout: []            // partitions of the chosen disk
     property real freeStart: 0         // MiB, largest free region of the chosen disk
     property real freeEnd: 0
-    property string mode: ""           // "whole" | "free"
+    property string mode: ""           // "whole" | "free" | "manual"
     property int swapMib: 0
     property string hostname: "kira"
     property string username: ""
@@ -96,6 +97,8 @@ Singleton {
     }
     function human(bytes) {
         const g = bytes / 1073741824;
+        if (g < 1)
+            return Math.round(bytes / 1048576) + " MiB";
         if (g >= 1000)
             return (g / 1024).toFixed(1) + " TiB";
         if (g >= 10)
@@ -399,7 +402,8 @@ Singleton {
         installProc.environment = {
             KI_DISK: disk,
             KI_MODE: mode,
-            KI_SWAP_MIB: String(swapMib),
+            KI_SWAP_MIB: mode === "manual" ? "0" : String(swapMib),
+            KI_PLAN: mode === "manual" ? Partitions.planText() : "",
             KI_FREE_START: String(freeStart),
             KI_FREE_END: String(freeEnd),
             KI_HOSTNAME: hostname,

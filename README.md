@@ -7,15 +7,16 @@ The app is a Quickshell (QML) application styled after The Line. It asks a few q
 
 ## The installer
 
-Steps, one tick each on the ruler: welcome, keyboard, network, disk, how much of it, swap, hostname, user, password, root, timezone, system, review (hold to confirm), install, done.
+Steps, one tick each on the ruler: welcome, keyboard, network, disk, how much of it, swap (or partitions, when laying them out by hand), hostname, user, password, root, timezone, system, dev kits, review (hold to confirm), install, done.
 
 - **Keyboard and network.** The keymap is written to the installed system. Wi-Fi set up during the session carries over to it.
-- **Disk.** Wipe a whole disk (GPT: a 512 MiB EFI system partition, optional swap, ext4 root) or install into the largest free region of an existing one. The disk the medium booted from is refused. At least 15 GiB is needed.
+- **Disk.** Wipe a whole disk (GPT: a 512 MiB EFI system partition, optional swap, ext4 root), install into the largest free region of an existing one, or lay out the partitions by hand. The disk the medium booted from is refused. At least 15 GiB is needed for `/`.
+- **Partitions (by hand).** Every disk, its partitions and its free space in one list. Pick a row, then a letter for what it becomes: the system (`/`), your files (`/home`), EFI boot, swap, or any other mount point typed in (`/var`, `/data`...). Existing partitions can be left alone, used (an ext2/3/4 or FAT one can keep its files, so a `/home` or the EFI partition of another system carries over), or deleted; free space gets new partitions with a size in GiB; a disk can get a new, empty GPT table. It is only a plan until the review, which lists what gets erased first. New partitions need a GPT disk: an MBR disk's partitions can be used or deleted, or the disk given a new GPT table. `/` is always erased and ext4; one EFI partition is required. No encryption, LVM, RAID or btrfs.
 - **System.** Pick one: **The Line** (Kira's own desktop), **Sleex** (the AxOS desktop), or **Server** (a shell and nothing else). Another one can be added later with flux. Every system also gets [kokuin](https://github.com/shinigami-os/kokuin-cli), the boot explainer: `kokuin-cli` on a server, plus its window, `kokuin`, on a desktop.
 - **Install.** The base system is copied from the medium, then the packages for the chosen system are installed with flux (retried on a network error), then GRUB for UEFI. A failed install unmounts everything, so trying again from the app just works.
 - **Done.** Reboot or power off. There is no shell to stay in.
 
-UEFI only. Full manual partitioning is not available.
+UEFI only.
 
 ## Layout
 

@@ -6,7 +6,7 @@ import qs.services
 Page {
     id: page
     title: "Which *disk*?"
-    sub: "Kira goes on one disk. The next step says how much of it."
+    sub: "The disk Kira goes on. The next step says how much of it, or lets you lay out the partitions yourself."
     hint: "↑↓ move   → go on   ← back"
     ready: Installer.disk !== ""
     notice: Installer.disks.length === 0 ? "no disk found." : ""

@@ -13,8 +13,10 @@ components/                  Page, Spine, ListRow, Choice, Field, HoldButton, ..
 pages/                       one screen per step
 ```
 
-Steps (one tick each on the ruler): welcome · keyboard · network · disk · how much of it · swap · hostname ·
-user · password · root · timezone · system · review (hold to confirm) · install · done.
+Steps (one tick each on the ruler): welcome · keyboard · network · disk · how much of it · swap (partitions when
+laid out by hand) · hostname · user · password · root · timezone · system · dev kits · review (hold to confirm) ·
+install · done. The manual layout's state and plan live in `services/Partitions.qml`, its page is
+`pages/PartitionsPage.qml`; the backend gets the plan as `KI_PLAN` (format at the top of the backend).
 
 Try it without touching a disk (inside a Wayland session, with `quickshell` installed):
 

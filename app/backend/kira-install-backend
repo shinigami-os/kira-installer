@@ -697,6 +697,9 @@ pci_has() {
 
 install_packages() {
     for pkg in $PACKAGES; do flux_pkg "$pkg"; done
+    # the base's flux can lack fixes the desktops need (before 26.12-8 Sleex and The Line lost icu-data-full): the
+    # latest release, built from source now that kira-build-essential is in. A failure keeps the base's
+    chroot "$MOUNT_POINT" flux sys upgrade flux || echo "flux self-update failed, going on with the base's flux"
     # Alpine's sudo ships this rule commented out: without it wheel grants nothing
     sed -i 's/^# %wheel ALL=(ALL:ALL) ALL$/%wheel ALL=(ALL:ALL) ALL/' "$MOUNT_POINT/etc/sudoers"
     for pkg in $(tier_packages); do flux_pkg "$pkg"; done

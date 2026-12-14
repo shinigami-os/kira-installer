@@ -105,8 +105,21 @@ jobs:
           sudo apt-get update -qq
           sudo apt-get install -y -qq minisign
           key="$RUNNER_TEMP/minisign.key"
-          (umask 077; printf '%s\n' "$MINISIGN_KEY" > "$key")
-          head -n 1 "$key" | grep -q '^untrusted comment:' || sed -i '1i untrusted comment: minisign secret key' "$key"
+          python3 - "$key" <<'EOF'
+          import base64, binascii, os, re, sys
+          lines = os.environ.get("MINISIGN_KEY", "").replace("\r", "").splitlines()
+          body = re.sub(r"\s+", "", "".join(l for l in lines if not l.strip().startswith("untrusted comment:")))
+          try:
+              size = len(base64.b64decode(body, validate=True))
+          except (binascii.Error, ValueError):
+              size = -1
+          if size == 42:
+              sys.exit("MINISIGN_KEY holds the PUBLIC key (flux.pub): paste the secret key file ~/.minisign/flux.key")
+          if size != 158:
+              sys.exit(f"MINISIGN_KEY is not a minisign secret key ({len(body)} characters, {size} bytes decoded, 158 expected)")
+          with os.fdopen(os.open(sys.argv[1], os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), "w") as out:
+              out.write("untrusted comment: minisign secret key\n" + body + "\n")
+          EOF
           minisign -S -W -s "$key" -m "iso/kira-$VERSION-x86_64.iso"
           minisign -V -p flux.pub -m "iso/kira-$VERSION-x86_64.iso"
           rm -f "$key"

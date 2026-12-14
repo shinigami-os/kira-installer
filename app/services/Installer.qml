@@ -85,6 +85,12 @@ Singleton {
     property bool checked: false
     property bool uefi: true
     property bool isRoot: true
+    // Caps Lock, read off the keyboards' LEDs, which the compositor keeps in step: Qt does not tell an app
+    property bool capsLock: false
+    function checkCaps() {
+        if (!capsProc.running)
+            capsProc.running = true;
+    }
     property string cpu: ""
     property int cores: 0
     property real memBytes: 0
@@ -172,6 +178,14 @@ Singleton {
 
     function checkOnline() {
         pingProc.running = true;
+    }
+
+    Process {
+        id: capsProc
+        command: ["sh", "-c", "cat /sys/class/leds/*::capslock/brightness 2>/dev/null"]
+        stdout: StdioCollector {
+            onStreamFinished: root.capsLock = text.split("\n").some(l => parseInt(l) > 0)
+        }
     }
 
     Process {

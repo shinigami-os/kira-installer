@@ -5,7 +5,7 @@ import qs.services
 
 Page {
     title: "Which *shell*?"
-    sub: "What your terminal runs. It can be changed later (Settings > System on The Line, or chsh)."
+    sub: "What your terminal runs. It can be changed later, in Settings > System on The Line."
     hints: [["↑↓", "move"], ["→", "go on"], ["←", "back"]]
 
     Choice {

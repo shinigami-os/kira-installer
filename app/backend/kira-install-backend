@@ -626,7 +626,11 @@ chroot_unbind() {
 
 create_accounts() {
     echo "root:$KI_ROOT_PASS" | chroot "$MOUNT_POINT" /usr/sbin/chpasswd
-    chroot "$MOUNT_POINT" /usr/sbin/useradd -m -s /bin/zsh -G wheel,video,input,audio "$KI_USERNAME"
+    shell=/bin/zsh
+    if [ "${KI_SHELL:-zsh}" = fish ]; then
+        shell=/usr/bin/fish
+    fi
+    chroot "$MOUNT_POINT" /usr/sbin/useradd -m -s "$shell" -G wheel,video,input,audio "$KI_USERNAME"
     echo "$KI_USERNAME:$KI_USER_PASS" | chroot "$MOUNT_POINT" /usr/sbin/chpasswd
 }
 
@@ -802,6 +806,9 @@ do_install() {
     PKG_TOTAL=$((PKG_TOTAL + $(wifi_firmware | wc -w)))
     PKG_TOTAL=$((PKG_TOTAL + $(device_firmware | wc -w)))
     PKG_TOTAL=$((PKG_TOTAL + $(devkit_packages | wc -w)))
+    if [ "${KI_SHELL:-zsh}" = fish ]; then
+        PKG_TOTAL=$((PKG_TOTAL + 1))
+    fi
 
     progress 2 "partitioning"
     case "$KI_MODE" in
@@ -834,6 +841,9 @@ do_install() {
     # which kira-branding populates: both land before the accounts, the rest of the list after
     flux_pkg shadow
     flux_pkg kira-branding
+    if [ "${KI_SHELL:-zsh}" = fish ]; then
+        flux_pkg kira-fish
+    fi
     progress "$(pkg_percent)" "creating the accounts"
     create_accounts
     apply_tier_config

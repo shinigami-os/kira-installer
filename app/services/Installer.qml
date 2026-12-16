@@ -15,11 +15,11 @@ Singleton {
 
     // ---- the steps: one tick each on the ruler ----
     // laying out the partitions by hand replaces the swap question: swap is one of the partitions then
-    readonly property var steps: ["welcome", "keymap", "network", "disk", "mode", mode === "manual" ? "partitions" : "swap", "hostname", "username", "password", "root", "timezone", "tier", "devkits", "review", "install", "done"]
+    readonly property var steps: ["welcome", "keymap", "network", "disk", "mode", mode === "manual" ? "partitions" : "swap", "hostname", "username", "password", "root", "shell", "timezone", "tier", "devkits", "review", "install", "done"]
     // what each step is called on the spine
     readonly property var names: ({
         welcome: "Welcome", keymap: "Keyboard", network: "Network", disk: "Disk", mode: "How much of it", swap: "Swap", partitions: "Partitions",
-        hostname: "Computer name", username: "You", password: "Password", root: "Root", timezone: "Time zone",
+        hostname: "Computer name", username: "You", password: "Password", root: "Root", shell: "Shell", timezone: "Time zone",
         tier: "System", devkits: "Dev kits", review: "Review", install: "Install", done: "Done"
     })
     // set by the live medium's service when the screen was restarted to take a new keyboard layout
@@ -71,6 +71,8 @@ Singleton {
             return userPass !== "" ? "••••••••" : "";
         case "root":
             return rootSame ? "same password" : (rootPass !== "" ? "its own, ••••••••" : "its own");
+        case "shell":
+            return shell;
         case "timezone":
             return timezone;
         case "tier":
@@ -115,6 +117,7 @@ Singleton {
     property string userPass: ""
     property bool rootSame: true
     property string rootPass: ""
+    property string shell: "zsh"               // "zsh" | "fish": the user's login shell
     property string timezone: "UTC"
     property var devkits: []                   // kira-devkit-<name> to install: ["rust", "python"]
     property string tier: "desktop-the-line"   // "desktop-the-line" | "desktop-sleex" | "server"
@@ -469,6 +472,7 @@ Singleton {
             KI_USERNAME: username,
             KI_USER_PASS: userPass,
             KI_ROOT_PASS: rootSame ? userPass : rootPass,
+            KI_SHELL: shell,
             KI_TZ: timezone,
             KI_TIER: tier,
             KI_DEVKITS: devkits.join(" "),

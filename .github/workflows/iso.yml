@@ -70,16 +70,16 @@ jobs:
         env:
           VERSION: ${{ steps.version.outputs.version }}
         run: |
-          mkdir -p iso
-          mv build/kira-installer.iso "iso/kira-$VERSION-x86_64.iso"
-          sha256sum "iso/kira-$VERSION-x86_64.iso" | tee -a "$GITHUB_STEP_SUMMARY"
+          mkdir -p release
+          mv build/kira-installer.iso "release/kira-$VERSION-x86_64.iso"
+          sha256sum "release/kira-$VERSION-x86_64.iso" | tee -a "$GITHUB_STEP_SUMMARY"
 
       - name: Keep the ISO
         if: ${{ inputs.publish }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: iso
-          path: iso/*.iso
+          path: release/*.iso
           retention-days: 3
 
   publish:
@@ -96,7 +96,7 @@ jobs:
       - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
         with:
           name: iso
-          path: iso
+          path: release
 
       - name: Sign
         env:
@@ -120,8 +120,8 @@ jobs:
           with os.fdopen(os.open(sys.argv[1], os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), "w") as out:
               out.write("untrusted comment: minisign secret key\n" + body + "\n")
           EOF
-          minisign -S -W -s "$key" -m "iso/kira-$VERSION-x86_64.iso"
-          minisign -V -p flux.pub -m "iso/kira-$VERSION-x86_64.iso"
+          minisign -S -W -s "$key" -m "release/kira-$VERSION-x86_64.iso"
+          minisign -V -p flux.pub -m "release/kira-$VERSION-x86_64.iso"
           rm -f "$key"
 
       - name: Upload to the server
@@ -133,7 +133,7 @@ jobs:
           install -d -m 700 ~/.ssh
           (umask 077; printf '%s\n' "$SSH_KEY" > ~/.ssh/isopublisher)
           printf '%s\n' "$KNOWN_HOSTS" > ~/.ssh/known_hosts
-          tar -C iso -cf - . | ssh -i ~/.ssh/isopublisher -o IdentitiesOnly=yes -o BatchMode=yes -o StrictHostKeyChecking=yes -o ServerAliveInterval=30 "isopublisher@$HOST" kira-receive-iso
+          tar -C release -cf - . | ssh -i ~/.ssh/isopublisher -o IdentitiesOnly=yes -o BatchMode=yes -o StrictHostKeyChecking=yes -o ServerAliveInterval=30 "isopublisher@$HOST" kira-receive-iso
 
       - name: Wait until the release is served, and check the download
         run: |
@@ -147,5 +147,5 @@ jobs:
             sleep 30
           done
           curl -sfL -o served.iso "$base/$VERSION/kira-$VERSION-x86_64.iso"
-          [ "$(sha256sum < served.iso)" = "$(sha256sum < "iso/kira-$VERSION-x86_64.iso")" ] || { echo "the served ISO differs from the one that was built"; exit 1; }
+          [ "$(sha256sum < served.iso)" = "$(sha256sum < "release/kira-$VERSION-x86_64.iso")" ] || { echo "the served ISO differs from the one that was built"; exit 1; }
           echo "kira-$VERSION-x86_64.iso is live: the download matches, the torrent is there, index.json says latest is $VERSION" | tee -a "$GITHUB_STEP_SUMMARY"
